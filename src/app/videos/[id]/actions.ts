@@ -1,0 +1,117 @@
+"use server";
+
+import { rm } from "fs/promises";
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+
+export async function retryJob(videoId: string): Promise<void> {
+  const job = await db.job.findFirst({ where: { videoId }, orderBy: { createdAt: "desc" } });
+  if (!job || job.status === "running" || job.status === "queued") return;
+
+  // Full restart from analysis: transcript is cached in the DB, so only the
+  // AI pass re-runs. Existing suggestions get replaced by the runner.
+  await db.job.update({
+    where: { id: job.id },
+    data: { status: "queued", stage: "ingest", progress: 0, error: null },
+  });
+  await db.video.update({ where: { id: videoId }, data: { status: "processing" } });
+  revalidatePath(`/videos/${videoId}`);
+}
+
+/** Approve / reject / un-reject a suggested clip during review. */
+export async function setClipApproval(
+  clipId: string,
+  approved: boolean,
+): Promise<void> {
+  const clip = await db.clip.findUnique({ where: { id: clipId } });
+  if (!clip) return;
+  // Rendered clips can't be un-approved from here — they're already done.
+  if (clip.status === "done" || clip.status === "rendering") return;
+  await db.clip.update({
+    where: { id: clipId },
+    data: { status: approved ? "approved" : "rejected" },
+  });
+  revalidatePath(`/videos/${clip.videoId}`);
+}
+
+export async function approveAllClips(videoId: string): Promise<void> {
+  await db.clip.updateMany({
+    where: { videoId, status: { in: ["suggested", "rejected"] } },
+    data: { status: "approved" },
+  });
+  revalidatePath(`/videos/${videoId}`);
+}
+
+/** Change a clip's in/out points. Invalidates its downloaded/rendered files. */
+export async function setClipBounds(
+  clipId: string,
+  start: number,
+  end: number,
+): Promise<{ ok: boolean; message: string }> {
+  const clip = await db.clip.findUnique({
+    where: { id: clipId },
+    include: { video: true },
+  });
+  if (!clip) return { ok: false, message: "Clip not found." };
+
+  const safeStart = Math.max(0, Math.min(start, clip.video.duration - 10));
+  const safeEnd = Math.min(clip.video.duration, Math.max(end, safeStart + 10));
+  if (safeEnd - safeStart < 10) return { ok: false, message: "Clip must be at least 10 seconds." };
+  if (safeEnd - safeStart > 300) return { ok: false, message: "Clip can't be longer than 5 minutes." };
+
+  const boundsChanged =
+    Math.abs(safeStart - clip.start) > 0.05 || Math.abs(safeEnd - clip.end) > 0.05;
+
+  if (boundsChanged) {
+    // Old footage no longer matches — delete stale files and force a re-download
+    for (const p of [clip.rawPath, clip.filePath]) {
+      if (p) await rm(p, { force: true }).catch(() => {});
+    }
+    await db.clip.update({
+      where: { id: clipId },
+      data: {
+        start: safeStart,
+        end: safeEnd,
+        rawPath: null,
+        filePath: null,
+        // A trimmed clip is implicitly one you want — mark approved
+        status: "approved",
+      },
+    });
+  }
+
+  revalidatePath(`/videos/${clip.videoId}`);
+  return { ok: true, message: boundsChanged ? "Trim saved — clip will re-render." : "No change." };
+}
+
+/** Queue the finalize pass: download + render everything approved. */
+export async function renderApprovedClips(videoId: string): Promise<{ ok: boolean; message: string }> {
+  const job = await db.job.findFirst({ where: { videoId }, orderBy: { createdAt: "desc" } });
+  if (!job) return { ok: false, message: "No job found for this video." };
+  if (job.status === "running" || job.status === "queued")
+    return { ok: false, message: "The pipeline is already running." };
+
+  const approved = await db.clip.count({ where: { videoId, status: "approved" } });
+  if (approved === 0) return { ok: false, message: "Approve at least one clip first." };
+
+  await db.job.update({
+    where: { id: job.id },
+    data: { status: "queued", stage: "finalize", progress: 0, error: null },
+  });
+  await db.video.update({ where: { id: videoId }, data: { status: "processing" } });
+  revalidatePath(`/videos/${videoId}`);
+  return { ok: true, message: `Rendering ${approved} clip(s)…` };
+}
+
+/** Re-render one finished clip (e.g. after the template/settings changed). */
+export async function rerenderClip(clipId: string): Promise<{ ok: boolean; message: string }> {
+  const clip = await db.clip.findUnique({ where: { id: clipId } });
+  if (!clip) return { ok: false, message: "Clip not found." };
+
+  // Keep the raw footage; clear the rendered file so the finalize pass redoes it
+  await db.clip.update({
+    where: { id: clipId },
+    data: { filePath: clip.rawPath, status: "approved" },
+  });
+  return renderApprovedClips(clip.videoId);
+}

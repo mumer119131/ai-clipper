@@ -1,0 +1,43 @@
+import { db } from "@/lib/db";
+import { processJob } from "./runner";
+
+const globalState = globalThis as unknown as { __aiClipperWorker?: boolean };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * In-process job worker: polls the DB for queued jobs and runs them one at a
+ * time. Started once per server boot from instrumentation.ts. Jobs left in
+ * "running" state by a previous (killed/restarted) server are re-queued.
+ */
+export function startWorker(): void {
+  if (globalState.__aiClipperWorker) return;
+  globalState.__aiClipperWorker = true;
+
+  void (async () => {
+    try {
+      await db.job.updateMany({ where: { status: "running" }, data: { status: "queued" } });
+    } catch {
+      // DB may not be migrated yet on first boot — the loop below will retry
+    }
+
+    console.log("[worker] AI Clipper job worker started");
+    for (;;) {
+      try {
+        const job = await db.job.findFirst({
+          where: { status: "queued" },
+          orderBy: { createdAt: "asc" },
+        });
+        if (job) {
+          console.log(`[worker] picking up job ${job.id}`);
+          await processJob(job.id);
+        } else {
+          await sleep(3000);
+        }
+      } catch (err) {
+        console.error("[worker] loop error:", err);
+        await sleep(5000);
+      }
+    }
+  })();
+}

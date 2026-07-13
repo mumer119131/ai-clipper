@@ -1,0 +1,39 @@
+import { execFile } from "child_process";
+import { promisify } from "util";
+import { existsSync } from "fs";
+import path from "path";
+
+const exec = promisify(execFile);
+
+export type CropTrack = {
+  width: number;
+  height: number;
+  duration: number;
+  hasFaces: boolean;
+  track: { t: number; x: number }[];
+};
+
+const VENV_PYTHON = path.join(process.cwd(), ".venv", "bin", "python");
+const SCRIPT = path.join(process.cwd(), "scripts", "detect_faces.py");
+
+/**
+ * Run the face-detection helper on a downloaded clip to get a horizontal pan
+ * track. Returns null if the Python env is missing or detection fails — the
+ * caller falls back to a plain center crop.
+ */
+export async function detectFaceTrack(clipPath: string): Promise<CropTrack | null> {
+  const python = existsSync(VENV_PYTHON) ? VENV_PYTHON : "python3";
+  if (!existsSync(SCRIPT)) return null;
+
+  try {
+    const { stdout } = await exec(python, [SCRIPT, clipPath], {
+      timeout: 5 * 60_000,
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    const result = JSON.parse(stdout) as CropTrack;
+    if (!result.hasFaces || result.track.length < 2) return null;
+    return result;
+  } catch {
+    return null;
+  }
+}

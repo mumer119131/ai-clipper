@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Video {
+  id        String   @id @default(cuid())
+  ytId      String
+  url       String
+  title     String
+  channel   String?
+  duration  Int // seconds
+  thumbnail String?
+  status    String   @default("pending") // pending | processing | ready | failed
+  settings  String   @default("{}") // GenerationSettings JSON (see src/lib/generation-settings.ts)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transcripts Transcript[]
+  jobs        Job[]
+  clips       Clip[]
+}
+
+model Transcript {
+  id       String @id @default(cuid())
+  videoId  String
+  source   String // youtube | whisper
+  language String @default("en")
+  segments String // JSON: [{ start, end, text, words?: [{ start, end, word }] }]
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+}
+
+model Job {
+  id        String   @id @default(cuid())
+  videoId   String
+  stage     String   @default("ingest") // ingest | transcript | highlights | download | captions | render | done
+  status    String   @default("queued") // queued | running | done | failed | cancelled
+  progress  Float    @default(0) // 0..1 within current stage
+  error     String?
+  logs      String   @default("[]") // JSON array of { ts, stage, message }
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+}
+
+model Clip {
+  id        String   @id @default(cuid())
+  videoId   String
+  start     Float // seconds in source video
+  end       Float
+  title     String
+  hook      String? // short on-screen hook line
+  reason    String? // why the AI picked it
+  category  String? // funny | emotional | insightful | controversial | other
+  score     Float    @default(0) // 0..100 virality score
+  hashtags  String   @default("[]") // JSON string[]
+  status    String   @default("suggested") // suggested | approved | rejected | rendering | done | failed
+  rawPath   String? // downloaded source segment (input for renders)
+  filePath  String? // final deliverable (rendered clip, or raw until rendered)
+  cropTrack String? // face-aware pan track JSON (see scripts/detect_faces.py)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+}
+
+model AiProvider {
+  id        String   @id @default(cuid())
+  name      String // display name, e.g. "My Claude"
+  kind      String // anthropic | openai | ollama
+  model     String // e.g. claude-opus-4-8, gpt-4o, llama3.1
+  baseUrl   String? // for ollama / custom endpoints
+  apiKey    String? // AES-256-GCM encrypted, null for ollama
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
