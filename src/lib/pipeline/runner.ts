@@ -12,7 +12,9 @@ import { detectClipEffects, listEffects, mixEffectsInPlace, type EffectPlacement
 import { parseSettings } from "@/lib/generation-settings";
 import type { Segment } from "./types";
 
-const APP_URL = process.env.APP_URL ?? `http://localhost:${process.env.PORT ?? 3000}`;
+// The renderer fetches raw clips over HTTP — always hit the app locally inside
+// the container, never the public domain (APP_URL, which is used for OAuth).
+const RENDER_BASE = process.env.INTERNAL_URL ?? `http://localhost:${process.env.PORT ?? 3000}`;
 
 const ANALYSIS_STAGES = new Set(["ingest", "transcript", "highlights"]);
 
@@ -220,7 +222,7 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
     }
 
     await renderClip({
-      videoSrc: `${APP_URL}/api/clips/${clip.id}/raw`,
+      videoSrc: `${RENDER_BASE}/api/clips/${clip.id}/raw`,
       durationSec: clip.end - clip.start,
       hook: clip.hook,
       words,
