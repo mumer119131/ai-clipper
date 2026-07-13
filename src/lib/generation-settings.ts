@@ -16,6 +16,10 @@ export type GenerationSettings = {
   captionSize: CaptionSize;
   /** Pan the vertical crop to follow the speaker's face. */
   smartCrop: boolean;
+  /** Background music: "none", "random", or a track filename from storage/music/. */
+  music: string;
+  /** Let the AI place meme sound effects at moments within each clip. */
+  soundEffects: boolean;
 };
 
 export const DEFAULT_SETTINGS: GenerationSettings = {
@@ -25,6 +29,8 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
   template: "bold",
   captionSize: "md",
   smartCrop: true,
+  music: "none",
+  soundEffects: true,
 };
 
 export const LENGTH_BOUNDS = { min: 15, max: 180 } as const;
@@ -52,6 +58,15 @@ export function parseSettings(json: string | null | undefined): GenerationSettin
         ? (raw.captionSize as CaptionSize)
         : DEFAULT_SETTINGS.captionSize,
       smartCrop: typeof raw.smartCrop === "boolean" ? raw.smartCrop : DEFAULT_SETTINGS.smartCrop,
+      // basename-guard any specific filename; sentinels pass through
+      music:
+        typeof raw.music === "string" && raw.music
+          ? raw.music === "none" || raw.music === "random"
+            ? raw.music
+            : raw.music.replace(/^.*[\\/]/, "")
+          : DEFAULT_SETTINGS.music,
+      soundEffects:
+        typeof raw.soundEffects === "boolean" ? raw.soundEffects : DEFAULT_SETTINGS.soundEffects,
     };
   } catch {
     return DEFAULT_SETTINGS;

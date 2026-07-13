@@ -22,7 +22,15 @@ function formatDuration(totalSeconds: number): string {
     : `${m}:${String(s).padStart(2, "0")}`;
 }
 
-export function ClipForm({ hasProvider }: { hasProvider: boolean }) {
+export function ClipForm({
+  hasProvider,
+  musicTracks,
+  hasEffects,
+}: {
+  hasProvider: boolean;
+  musicTracks: string[];
+  hasEffects: boolean;
+}) {
   const [url, setUrl] = useState("");
   const [metadata, setMetadata] = useState<VideoMetadata | null>(null);
   const [settings, setSettings] = useState<GenerationSettings>(DEFAULT_SETTINGS);
@@ -133,7 +141,7 @@ export function ClipForm({ hasProvider }: { hasProvider: boolean }) {
 
       {metadata && (
         <>
-          <GenerationOptions value={settings} onChange={setSettings} />
+          <GenerationOptions value={settings} onChange={setSettings} musicTracks={musicTracks} hasEffects={hasEffects} />
           <div>
             <Button
               size="lg"

@@ -9,15 +9,37 @@ const exec = promisify(execFile);
 const MUSIC_DIR = path.join(STORAGE_DIR, "music");
 const AUDIO_EXTS = new Set([".mp3", ".m4a", ".wav", ".aac", ".ogg"]);
 
+/** Filenames of audio tracks available in storage/music/. */
+export async function listMusicTracks(): Promise<string[]> {
+  try {
+    return (await readdir(MUSIC_DIR))
+      .filter((f) => AUDIO_EXTS.has(path.extname(f).toLowerCase()))
+      .sort();
+  } catch {
+    return []; // directory doesn't exist yet
+  }
+}
+
 /** Any audio file dropped into storage/music/ becomes a candidate bed track. */
 export async function pickMusicTrack(): Promise<string | null> {
-  try {
-    const files = (await readdir(MUSIC_DIR)).filter((f) => AUDIO_EXTS.has(path.extname(f).toLowerCase()));
-    if (files.length === 0) return null;
-    return path.join(MUSIC_DIR, files[Math.floor(Math.random() * files.length)]);
-  } catch {
-    return null; // directory doesn't exist — music disabled
-  }
+  const files = await listMusicTracks();
+  if (files.length === 0) return null;
+  return path.join(MUSIC_DIR, files[Math.floor(Math.random() * files.length)]);
+}
+
+/**
+ * Resolve a per-generation music choice to a file path.
+ * "none" → no music, "random" → a random track, else a specific filename.
+ * Filenames are basename-guarded and existence-checked to block traversal.
+ */
+export async function resolveMusicTrack(choice: string): Promise<string | null> {
+  if (!choice || choice === "none") return null;
+  if (choice === "random") return pickMusicTrack();
+
+  const safe = path.basename(choice);
+  const available = await listMusicTracks();
+  if (!available.includes(safe)) return null; // deleted/renamed → silently no music
+  return path.join(MUSIC_DIR, safe);
 }
 
 /**

@@ -14,6 +14,8 @@ import {
   Loader2,
   RefreshCw,
   RotateCcw,
+  MonitorPlay,
+  ExternalLink,
   Sparkles,
   Wand2,
 } from "lucide-react";
@@ -22,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { rerenderClip, retryJob } from "./actions";
 import { ReviewPanel } from "./review-panel";
+import { PublishDialog } from "./publish-dialog";
 import { toast } from "sonner";
 
 const STAGES = [
@@ -56,6 +59,7 @@ type ClipData = {
   hasFile: boolean;
   vertical: boolean;
   excerpt: string;
+  youtubeUrl: string | null;
 };
 
 type ApiPayload = {
@@ -78,9 +82,18 @@ const CATEGORY_COLORS: Record<string, string> = {
   surprising: "bg-success/15 text-success",
 };
 
-export function PipelineView({ videoId, initial }: { videoId: string; initial: ApiPayload }) {
+export function PipelineView({
+  videoId,
+  initial,
+  youtubeConnected,
+}: {
+  videoId: string;
+  initial: ApiPayload;
+  youtubeConnected: boolean;
+}) {
   const [data, setData] = useState<ApiPayload>(initial);
   const [retrying, startRetry] = useTransition();
+  const [publishClip, setPublishClip] = useState<ClipData | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const active = data.job?.status === "queued" || data.job?.status === "running";
@@ -287,11 +300,49 @@ export function PipelineView({ videoId, initial }: { videoId: string; initial: A
                       )}
                     </div>
                   )}
+                  {clip.vertical && clip.hasFile && (
+                    clip.youtubeUrl ? (
+                      <a
+                        href={clip.youtubeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-success/40 bg-success/10 text-sm font-medium text-success transition-colors hover:bg-success/20"
+                      >
+                        <ExternalLink className="size-4" aria-hidden />
+                        View on YouTube
+                      </a>
+                    ) : youtubeConnected ? (
+                      <button
+                        type="button"
+                        onClick={() => setPublishClip(clip)}
+                        className="mt-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                      >
+                        <MonitorPlay className="size-4" aria-hidden />
+                        Publish to YouTube
+                      </button>
+                    ) : null
+                  )}
                 </CardContent>
               </Card>
             ))}
           </div>
         </section>
+      )}
+
+      {publishClip && (
+        <PublishDialog
+          clipId={publishClip.id}
+          defaultTitle={publishClip.title}
+          defaultDescription={[
+            publishClip.hook,
+            publishClip.hashtags.map((h) => `#${h}`).join(" "),
+          ]
+            .filter(Boolean)
+            .join("\n\n")}
+          open={Boolean(publishClip)}
+          onOpenChange={(o) => !o && setPublishClip(null)}
+          onPublished={refresh}
+        />
       )}
     </>
   );

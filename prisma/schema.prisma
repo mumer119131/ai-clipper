@@ -60,14 +60,26 @@ model Clip {
   category  String? // funny | emotional | insightful | controversial | other
   score     Float    @default(0) // 0..100 virality score
   hashtags  String   @default("[]") // JSON string[]
-  status    String   @default("suggested") // suggested | approved | rejected | rendering | done | failed
-  rawPath   String? // downloaded source segment (input for renders)
-  filePath  String? // final deliverable (rendered clip, or raw until rendered)
-  cropTrack String? // face-aware pan track JSON (see scripts/detect_faces.py)
+  status      String   @default("suggested") // suggested | approved | rejected | rendering | done | failed
+  rawPath     String? // downloaded source segment (input for renders)
+  filePath    String? // final deliverable (rendered clip, or raw until rendered)
+  cropTrack   String? // face-aware pan track JSON (see scripts/detect_faces.py)
+  effects     String? // AI-placed sound effects JSON: [{ time, effect, reason }]
+  youtubeId   String? // set once published to YouTube
+  youtubeUrl  String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+}
+
+model YoutubeAccount {
+  id           String   @id @default("default") // single-row: one connected channel
+  refreshToken String // encrypted (AES-256-GCM)
+  channelId    String?
+  channelTitle String?
+  connectedAt  DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 model AiProvider {

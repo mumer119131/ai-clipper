@@ -1,16 +1,20 @@
 import { db } from "@/lib/db";
 import { runSystemChecks } from "@/lib/syscheck";
+import { getConnectedAccount, isYoutubeConfigured } from "@/lib/youtube";
 import { ProvidersManager } from "./providers-manager";
+import { YoutubeConnect } from "./youtube-connect";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const [providers, checks] = await Promise.all([
+  const [providers, checks, ytAccount] = await Promise.all([
     db.aiProvider.findMany({ orderBy: { createdAt: "asc" } }),
     runSystemChecks(),
+    getConnectedAccount(),
   ]);
+  const ytConfigured = isYoutubeConfigured();
 
   // Never send encrypted keys to the client — only whether one exists
   const safeProviders = providers.map(({ apiKey, ...p }) => ({ ...p, hasKey: Boolean(apiKey) }));
@@ -25,6 +29,20 @@ export default async function SettingsPage() {
       </header>
 
       <ProvidersManager providers={safeProviders} />
+
+      <Card className="mt-8">
+        <CardHeader>
+          <CardTitle>YouTube publishing</CardTitle>
+          <CardDescription>Connect a channel to publish rendered clips directly.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <YoutubeConnect
+            configured={ytConfigured}
+            connected={Boolean(ytAccount)}
+            channelTitle={ytAccount?.channelTitle ?? null}
+          />
+        </CardContent>
+      </Card>
 
       <Card className="mt-8">
         <CardHeader>

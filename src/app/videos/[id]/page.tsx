@@ -8,6 +8,7 @@ import type { Segment } from "@/lib/pipeline/types";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft } from "lucide-react";
 import { PipelineView } from "./pipeline-view";
+import { getConnectedAccount } from "@/lib/youtube";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,8 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
     },
   });
   if (!video) notFound();
+
+  const youtubeConnected = Boolean(await getConnectedAccount());
 
   const segments: Segment[] = video.transcripts[0]
     ? JSON.parse(video.transcripts[0].segments)
@@ -60,6 +63,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
       hasFile: Boolean(c.filePath),
       vertical: Boolean(c.filePath?.includes("/renders/")),
       excerpt: excerptFor(segments, c.start, c.end),
+      youtubeUrl: c.youtubeUrl,
     })),
   };
 
@@ -91,7 +95,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
         </div>
       </div>
 
-      <PipelineView videoId={video.id} initial={initial} />
+      <PipelineView videoId={video.id} initial={initial} youtubeConnected={youtubeConnected} />
     </div>
   );
 }

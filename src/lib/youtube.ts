@@ -1,0 +1,121 @@
+import "server-only";
+import { createReadStream } from "fs";
+import { google } from "googleapis";
+
+type OAuth2 = InstanceType<typeof google.auth.OAuth2>;
+import { db } from "@/lib/db";
+import { decrypt, encrypt } from "@/lib/crypto";
+
+const SCOPES = [
+  "https://www.googleapis.com/auth/youtube.upload",
+  "https://www.googleapis.com/auth/youtube.readonly",
+];
+
+const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
+const REDIRECT_URI = `${APP_URL}/api/youtube/callback`;
+
+export function isYoutubeConfigured(): boolean {
+  return Boolean(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET);
+}
+
+function oauthClient(): OAuth2 {
+  if (!isYoutubeConfigured()) {
+    throw new Error("YouTube is not configured. Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET.");
+  }
+  return new google.auth.OAuth2(
+    process.env.YOUTUBE_CLIENT_ID,
+    process.env.YOUTUBE_CLIENT_SECRET,
+    REDIRECT_URI,
+  );
+}
+
+/** Google consent URL. `access_type=offline` + `prompt=consent` force a refresh token. */
+export function getAuthUrl(): string {
+  return oauthClient().generateAuthUrl({
+    access_type: "offline",
+    prompt: "consent",
+    scope: SCOPES,
+    include_granted_scopes: true,
+  });
+}
+
+/** Exchange the callback code for tokens and persist the connected channel. */
+export async function connectFromCode(code: string): Promise<void> {
+  const client = oauthClient();
+  const { tokens } = await client.getToken(code);
+  if (!tokens.refresh_token) {
+    throw new Error("Google did not return a refresh token. Revoke access and reconnect.");
+  }
+  client.setCredentials(tokens);
+
+  // Fetch the channel name for display (best-effort)
+  let channelId: string | null = null;
+  let channelTitle: string | null = null;
+  try {
+    const yt = google.youtube({ version: "v3", auth: client });
+    const res = await yt.channels.list({ part: ["snippet"], mine: true });
+    const channel = res.data.items?.[0];
+    channelId = channel?.id ?? null;
+    channelTitle = channel?.snippet?.title ?? null;
+  } catch {
+    // readonly scope may be unavailable — connection still works for uploads
+  }
+
+  await db.youtubeAccount.upsert({
+    where: { id: "default" },
+    create: { id: "default", refreshToken: encrypt(tokens.refresh_token), channelId, channelTitle },
+    update: { refreshToken: encrypt(tokens.refresh_token), channelId, channelTitle },
+  });
+}
+
+export async function getConnectedAccount() {
+  return db.youtubeAccount.findUnique({ where: { id: "default" } });
+}
+
+export async function disconnectYoutube(): Promise<void> {
+  await db.youtubeAccount.deleteMany({});
+}
+
+/** An OAuth client primed with the stored refresh token (auto-refreshes access token). */
+async function authedClient(): Promise<OAuth2> {
+  const account = await getConnectedAccount();
+  if (!account) throw new Error("No YouTube account connected.");
+  const client = oauthClient();
+  client.setCredentials({ refresh_token: decrypt(account.refreshToken) });
+  return client;
+}
+
+export type UploadResult = { videoId: string; url: string };
+
+/** Upload a rendered clip to YouTube. Returns the new video's id + URL. */
+export async function uploadClip(opts: {
+  filePath: string;
+  title: string;
+  description: string;
+  tags: string[];
+  privacy: "private" | "unlisted" | "public";
+}): Promise<UploadResult> {
+  const client = await authedClient();
+  const yt = google.youtube({ version: "v3", auth: client });
+
+  const res = await yt.videos.insert({
+    part: ["snippet", "status"],
+    requestBody: {
+      snippet: {
+        title: opts.title.slice(0, 100),
+        description: opts.description.slice(0, 5000),
+        tags: opts.tags.slice(0, 15),
+        categoryId: "24", // Entertainment
+      },
+      status: {
+        privacyStatus: opts.privacy,
+        selfDeclaredMadeForKids: false,
+      },
+    },
+    media: { body: createReadStream(opts.filePath) },
+  });
+
+  const videoId = res.data.id;
+  if (!videoId) throw new Error("YouTube did not return a video id.");
+  return { videoId, url: `https://youtu.be/${videoId}` };
+}

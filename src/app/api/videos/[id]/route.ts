@@ -53,6 +53,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       hasFile: Boolean(c.filePath),
       vertical: Boolean(c.filePath?.includes("/renders/")),
       excerpt: excerptFor(segments, c.start, c.end),
+      youtubeUrl: c.youtubeUrl,
     })),
   });
 }

@@ -4,6 +4,13 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   COUNT_BOUNDS,
   LENGTH_BOUNDS,
   type CaptionSize,
@@ -57,9 +64,13 @@ function TemplatePreview({ template }: { template: CaptionTemplate }) {
 export function GenerationOptions({
   value,
   onChange,
+  musicTracks,
+  hasEffects,
 }: {
   value: GenerationSettings;
   onChange: (next: GenerationSettings) => void;
+  musicTracks: string[];
+  hasEffects: boolean;
 }) {
   const auto = value.clipCount === "auto";
 
@@ -162,6 +173,34 @@ export function GenerationOptions({
         </div>
       </div>
 
+      {/* Background music */}
+      <div className="grid gap-2">
+        <Label htmlFor="music" className="font-medium">
+          Background music
+        </Label>
+        <Select value={value.music} onValueChange={(v) => onChange({ ...value, music: v ?? "none" })}>
+          <SelectTrigger id="music" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">No music</SelectItem>
+            <SelectItem value="random" disabled={musicTracks.length === 0}>
+              Random track
+            </SelectItem>
+            {musicTracks.map((track) => (
+              <SelectItem key={track} value={track}>
+                {track}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          {musicTracks.length === 0
+            ? "Drop .mp3 / .m4a files into storage/music/ to enable music."
+            : "Mixed as a quiet bed, auto-ducked under the speech."}
+        </p>
+      </div>
+
       {/* Smart crop */}
       <div className="flex items-center justify-between">
         <div>
@@ -176,6 +215,26 @@ export function GenerationOptions({
           id="smart-crop"
           checked={value.smartCrop}
           onCheckedChange={(v) => onChange({ ...value, smartCrop: v })}
+        />
+      </div>
+
+      {/* Sound effects */}
+      <div className="flex items-center justify-between">
+        <div>
+          <Label htmlFor="sound-effects" className="font-medium">
+            AI sound effects
+          </Label>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {hasEffects
+              ? "The AI drops effects on punchlines and big moments."
+              : "Add effect files to storage/effects/ to enable."}
+          </p>
+        </div>
+        <Switch
+          id="sound-effects"
+          checked={value.soundEffects && hasEffects}
+          disabled={!hasEffects}
+          onCheckedChange={(v) => onChange({ ...value, soundEffects: v })}
         />
       </div>
 

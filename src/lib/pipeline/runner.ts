@@ -5,9 +5,10 @@ import { fetchYoutubeTranscript } from "./transcript";
 import { findHighlights } from "./highlights";
 import { clipFilePath, downloadSegment } from "./download";
 import { clipWords } from "./captions";
-import { mixMusicInPlace, pickMusicTrack } from "./music";
+import { mixMusicInPlace, resolveMusicTrack } from "./music";
 import { renderClip, renderedFilePath } from "./render";
 import { detectFaceTrack } from "./faces";
+import { detectClipEffects, listEffects, mixEffectsInPlace, type EffectPlacement } from "./effects";
 import { parseSettings } from "@/lib/generation-settings";
 import type { Segment } from "./types";
 
@@ -167,22 +168,51 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
     { stage: "render", progress: 0 },
     `Rendering ${needRender.length} vertical clip(s) with captions & effects`,
   );
-  const musicTrack = await pickMusicTrack();
+  const musicTrack = await resolveMusicTrack(settings.music);
   if (musicTrack) await update(jobId, {}, `Music bed: ${musicTrack.split("/").pop()}`);
+
+  // Sound-effects palette + model (only if enabled and effects exist)
+  const effectPalette = settings.soundEffects ? await listEffects() : [];
+  const effectNames = effectPalette.map((e) => e.name);
+  const provider = effectNames.length > 0 ? await defaultProvider() : null;
+  const fxModel = provider ? modelFor(provider) : null;
 
   for (let i = 0; i < needRender.length; i++) {
     const clip = needRender[i];
     const outPath = renderedFilePath(video.id, clip.id);
+    const words = clipWords(segments, clip.start, clip.end);
     await update(
       jobId,
       { progress: i / needRender.length },
       `Rendering clip ${i + 1}/${needRender.length}: "${clip.title}"`,
     );
+
+    // Decide sound-effect placements (reuse stored ones on a re-render)
+    let placements: EffectPlacement[] = [];
+    if (fxModel) {
+      if (clip.effects) {
+        placements = JSON.parse(clip.effects);
+      } else {
+        placements = await detectClipEffects({
+          model: fxModel,
+          local: provider!.kind === "ollama",
+          effectNames,
+          words,
+          duration: clip.end - clip.start,
+          title: clip.title,
+        });
+        await db.clip.update({ where: { id: clip.id }, data: { effects: JSON.stringify(placements) } });
+        if (placements.length > 0) {
+          await update(jobId, {}, `Added ${placements.length} sound effect(s) to "${clip.title}"`);
+        }
+      }
+    }
+
     await renderClip({
       videoSrc: `${APP_URL}/api/clips/${clip.id}/raw`,
       durationSec: clip.end - clip.start,
       hook: clip.hook,
-      words: clipWords(segments, clip.start, clip.end),
+      words,
       template: settings.template,
       captionSize: settings.captionSize,
       cropTrack: clip.cropTrack ? JSON.parse(clip.cropTrack) : null,
@@ -190,6 +220,7 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
       onProgress: (p) => void update(jobId, { progress: (i + p) / needRender.length }),
     });
     if (musicTrack) await mixMusicInPlace(outPath, musicTrack);
+    if (placements.length > 0) await mixEffectsInPlace(outPath, placements);
     await db.clip.update({ where: { id: clip.id }, data: { filePath: outPath, status: "done" } });
   }
 

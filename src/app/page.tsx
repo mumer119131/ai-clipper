@@ -1,5 +1,7 @@
 import { db } from "@/lib/db";
 import { ClipForm } from "./clip-form";
+import { listMusicTracks } from "@/lib/pipeline/music";
+import { listEffects } from "@/lib/pipeline/effects";
 import { Captions, Music4, Scissors } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +25,11 @@ const steps = [
 ];
 
 export default async function HomePage() {
-  const providerCount = await db.aiProvider.count();
+  const [providerCount, musicTracks, effects] = await Promise.all([
+    db.aiProvider.count(),
+    listMusicTracks(),
+    listEffects(),
+  ]);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col px-4 py-12 md:px-8 md:py-20">
@@ -40,7 +46,7 @@ export default async function HomePage() {
         </p>
       </div>
 
-      <ClipForm hasProvider={providerCount > 0} />
+      <ClipForm hasProvider={providerCount > 0} musicTracks={musicTracks} hasEffects={effects.length > 0} />
 
       <div className="mt-14 grid gap-4 sm:grid-cols-3">
         {steps.map(({ icon: Icon, title, text }) => (
