@@ -25,12 +25,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { rerenderClip, retryJob } from "./actions";
 import { ReviewPanel } from "./review-panel";
 import { PublishDialog } from "./publish-dialog";
+import { ManualFinder } from "./manual-finder";
 import { toast } from "sonner";
 
 const STAGES = [
   { key: "ingest", label: "Ingest", icon: FileVideo, description: "Reading video metadata" },
   { key: "transcript", label: "Transcript", icon: Captions, description: "Fetching captions" },
-  { key: "highlights", label: "AI highlights", icon: Sparkles, description: "Finding clip-worthy moments" },
+  { key: "highlights", label: "Find clips", icon: Sparkles, description: "Finding clip-worthy moments" },
   { key: "review", label: "Your review", icon: ListChecks, description: "Approve, trim, or reject the suggestions" },
   { key: "download", label: "Download", icon: Download, description: "Grabbing the approved segments" },
   { key: "render", label: "Render", icon: Wand2, description: "Vertical crop, captions, music & effects" },
@@ -65,6 +66,7 @@ type ClipData = {
 type ApiPayload = {
   video: { status: string };
   job: JobData | null;
+  clipFinderPrompt: string | null;
   clips: ClipData[];
 };
 
@@ -116,7 +118,11 @@ export function PipelineView({
   }, [active, refresh]);
 
   const job = data.job;
-  const stageIndex = job ? STAGES.findIndex((s) => s.key === job.stage) : -1;
+  const stageIndex = job
+    ? job.stage === "manual"
+      ? STAGES.findIndex((s) => s.key === "highlights")
+      : STAGES.findIndex((s) => s.key === job.stage)
+    : -1;
   const jobBusy = job?.status === "running" || job?.status === "queued";
   const reviewClips = data.clips.filter(
     (c) => ["suggested", "approved", "rejected"].includes(c.status) && !c.vertical,
@@ -143,11 +149,13 @@ export function PipelineView({
             <CardDescription aria-live="polite">
               {job?.status === "failed"
                 ? "Something went wrong."
-                : job?.status === "awaiting"
-                  ? "The AI is done — review the suggestions below, then hit Render."
-                  : job?.status === "done"
-                    ? "Finished — clips are below."
-                    : lastLog?.message ?? "Waiting for the worker to pick this up…"}
+                : job?.stage === "manual" && job?.status === "awaiting"
+                  ? "Transcript's ready — find clips with your own AI below."
+                  : job?.status === "awaiting"
+                    ? "Review the suggestions below, then hit Render."
+                    : job?.status === "done"
+                      ? "Finished — clips are below."
+                      : lastLog?.message ?? "Waiting for the worker to pick this up…"}
             </CardDescription>
           </div>
           {job?.status === "failed" && (
@@ -221,6 +229,16 @@ export function PipelineView({
           </ol>
         </CardContent>
       </Card>
+
+      {data.job?.stage === "manual" &&
+        data.job?.status === "awaiting" &&
+        data.clipFinderPrompt && (
+          <ManualFinder
+            videoId={videoId}
+            prompt={data.clipFinderPrompt}
+            onLoaded={refresh}
+          />
+        )}
 
       {reviewClips.length > 0 && !jobBusy && (
         <ReviewPanel videoId={videoId} clips={reviewClips} onChanged={refresh} />

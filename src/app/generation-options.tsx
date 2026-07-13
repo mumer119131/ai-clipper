@@ -76,6 +76,37 @@ export function GenerationOptions({
 
   return (
     <div className="flex flex-col gap-6 rounded-xl border border-border bg-card/60 p-5 shadow-soft">
+      {/* Clip finder mode */}
+      <div className="grid gap-2">
+        <Label className="font-medium">Clip finder</Label>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Clip finder mode">
+          {[
+            { id: "api" as const, name: "Automatic", desc: "Uses your configured AI provider" },
+            { id: "self" as const, name: "Bring your own AI", desc: "Paste into ChatGPT/Claude — no cost" },
+          ].map((mode) => {
+            const selected = value.clipFinder === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => onChange({ ...value, clipFinder: mode.id })}
+                className={cn(
+                  "rounded-lg border p-3 text-left transition-colors",
+                  selected
+                    ? "border-primary bg-primary/10 shadow-glow"
+                    : "border-border bg-muted/30 hover:border-muted-foreground/40",
+                )}
+              >
+                <p className="text-sm font-medium">{mode.name}</p>
+                <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{mode.desc}</p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Clip length */}
       <div className="grid gap-3">
         <div className="flex items-baseline justify-between">

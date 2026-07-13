@@ -75,6 +75,17 @@ async function runAnalysis(job: Job, video: Video): Promise<void> {
   const segments = await loadSegments(video);
   await update(jobId, { progress: 1 }, `Transcript ready (${segments.length} caption lines)`);
 
+  // Self clip finder: pause and let the user run the prompt in their own AI.
+  if (settings.clipFinder === "self") {
+    await update(
+      jobId,
+      { stage: "manual", status: "awaiting", progress: 0 },
+      "Transcript ready — paste it into your own AI to find clips",
+    );
+    await db.video.update({ where: { id: video.id }, data: { status: "review" } });
+    return;
+  }
+
   const provider = await defaultProvider();
   if (!provider) throw new Error("No AI provider configured. Add one in Settings.");
   await update(

@@ -20,6 +20,8 @@ export type GenerationSettings = {
   music: string;
   /** Let the AI place meme sound effects at moments within each clip. */
   soundEffects: boolean;
+  /** "api" = call the configured provider; "self" = paste into your own AI (no cost). */
+  clipFinder: "api" | "self";
 };
 
 export const DEFAULT_SETTINGS: GenerationSettings = {
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
   smartCrop: true,
   music: "none",
   soundEffects: true,
+  clipFinder: "api",
 };
 
 export const LENGTH_BOUNDS = { min: 15, max: 180 } as const;
@@ -67,6 +70,7 @@ export function parseSettings(json: string | null | undefined): GenerationSettin
           : DEFAULT_SETTINGS.music,
       soundEffects:
         typeof raw.soundEffects === "boolean" ? raw.soundEffects : DEFAULT_SETTINGS.soundEffects,
+      clipFinder: raw.clipFinder === "self" ? "self" : "api",
     };
   } catch {
     return DEFAULT_SETTINGS;

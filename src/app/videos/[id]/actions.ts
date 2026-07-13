@@ -154,3 +154,55 @@ export async function publishClipToYoutube(
     return { ok: false, message };
   }
 }
+
+/** Self clip finder: parse the JSON the user pasted from their own AI. */
+export async function submitClipFinderOutput(
+  videoId: string,
+  raw: string,
+): Promise<{ ok: boolean; message: string }> {
+  const { parseClipFinderOutput } = await import("@/lib/pipeline/manual");
+  const { parseSettings } = await import("@/lib/generation-settings");
+
+  const video = await db.video.findUnique({
+    where: { id: videoId },
+    include: { transcripts: { take: 1 }, jobs: { orderBy: { createdAt: "desc" }, take: 1 } },
+  });
+  if (!video) return { ok: false, message: "Video not found." };
+  if (!video.transcripts[0]) return { ok: false, message: "Transcript not ready yet." };
+
+  const segments = JSON.parse(video.transcripts[0].segments);
+  const settings = parseSettings(video.settings);
+
+  let specs;
+  try {
+    specs = parseClipFinderOutput(raw, segments, settings);
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : "Could not parse the output." };
+  }
+
+  await db.clip.deleteMany({ where: { videoId } });
+  await db.clip.createMany({
+    data: specs.map((spec) => ({
+      videoId,
+      start: spec.start,
+      end: spec.end,
+      title: spec.title,
+      hook: spec.hook,
+      reason: spec.reason,
+      category: spec.category,
+      score: spec.score,
+      hashtags: JSON.stringify(spec.hashtags),
+      status: "suggested",
+    })),
+  });
+
+  const job = video.jobs[0];
+  if (job) {
+    await db.job.update({
+      where: { id: job.id },
+      data: { stage: "review", status: "awaiting", progress: 0, error: null },
+    });
+  }
+  revalidatePath(`/videos/${videoId}`);
+  return { ok: true, message: `Loaded ${specs.length} clip(s) — review them below.` };
+}

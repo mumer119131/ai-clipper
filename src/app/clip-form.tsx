@@ -146,7 +146,7 @@ export function ClipForm({
             <Button
               size="lg"
               onClick={onGenerate}
-              disabled={starting || !hasProvider}
+              disabled={starting || (!hasProvider && settings.clipFinder === "api")}
               className="w-full sm:w-auto"
             >
               {starting ? (
@@ -156,9 +156,9 @@ export function ClipForm({
               )}
               {starting ? "Starting…" : "Generate clips"}
             </Button>
-            {!hasProvider && (
+            {!hasProvider && settings.clipFinder === "api" && (
               <p className="mt-2 text-xs text-warning">
-                Add an AI provider in Settings before generating clips.
+                Add an AI provider in Settings, or switch Clip finder to “Bring your own AI”.
               </p>
             )}
           </div>

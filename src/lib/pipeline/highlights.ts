@@ -1,15 +1,12 @@
 import type { LanguageModel } from "ai";
 import { generateStructured } from "./structured";
 import { z } from "zod";
+import { CATEGORIES, fmtTime, normalizeCategory, resolveClipBounds, segmentText } from "./clip-bounds";
 import type { ClipSpec, Segment } from "./types";
 
 const CHUNK_SECONDS = 15 * 60;
 const OVERLAP_SECONDS = 60;
-const START_PAD = 1.5;
-const END_PAD = 1.0;
 const AUTO_MAX_CLIPS = 8;
-
-const CATEGORIES = ["funny", "emotional", "insightful", "controversial", "surprising", "other"] as const;
 
 // Lenient by design: local models return numbers as strings, invent category
 // names, or omit fields. Coerce and default instead of rejecting a whole
@@ -55,11 +52,7 @@ function chunkSegments(segments: Segment[]): { offset: number; segments: Segment
   return chunks;
 }
 
-function fmt(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
+const fmt = fmtTime;
 
 function renderTranscript(segments: Segment[], indexOffset: number): string {
   return segments
@@ -114,32 +107,20 @@ export async function findHighlights(opts: {
     });
 
     for (const cand of object.candidates) {
-      // Never trust model indices blindly — clamp to real segment range
-      const si = Math.max(0, Math.min(Math.round(cand.startIndex), segments.length - 1));
-      const ei = Math.max(si, Math.min(Math.round(cand.endIndex), segments.length - 1));
-      const start = Math.max(0, segments[si].start - START_PAD);
-      let end = Math.min(videoDuration, segments[ei].end + END_PAD);
-      if (end - start > maxLength) end = start + maxLength;
-      // The model often marks a tight moment — extend through the following
-      // lines until the clip reaches the requested minimum length.
-      let cursor = ei;
-      while (end - start < minLength && cursor + 1 < segments.length) {
-        cursor++;
-        end = Math.min(videoDuration, segments[cursor].end + END_PAD);
-        if (end - start >= maxLength) {
-          end = start + maxLength;
-          break;
-        }
-      }
-      if (end - start < minLength * 0.8) continue; // couldn't reach a usable length
-      const text = segments
-        .slice(si, ei + 1)
-        .map((s) => s.text)
-        .join(" ");
-      const category = CATEGORIES.includes(cand.category as (typeof CATEGORIES)[number])
-        ? cand.category
-        : "other";
-      candidates.push({ ...cand, category, startIndex: si, endIndex: ei, start, end, text });
+      const bounds = resolveClipBounds(segments, cand.startIndex, cand.endIndex, {
+        minLength,
+        maxLength,
+        videoDuration,
+      });
+      if (!bounds) continue;
+      const text = segmentText(segments, cand.startIndex, cand.endIndex);
+      candidates.push({
+        ...cand,
+        category: normalizeCategory(cand.category),
+        start: bounds.start,
+        end: bounds.end,
+        text,
+      });
     }
     await onProgress?.(c + 1, chunks.length + 1);
   }
