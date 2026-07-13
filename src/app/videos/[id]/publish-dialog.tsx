@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Loader2, MonitorPlay } from "lucide-react";
+import { Loader2, MonitorPlay, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { publishClipToYoutube } from "./actions";
+import { prepareClipMetadata, publishClipToYoutube } from "./actions";
 
 type Privacy = "private" | "unlisted" | "public";
 
@@ -43,7 +43,27 @@ export function PublishDialog({
   const [title, setTitle] = useState(defaultTitle);
   const [description, setDescription] = useState(defaultDescription);
   const [privacy, setPrivacy] = useState<Privacy>("private");
+  const [loadingMeta, setLoadingMeta] = useState(true);
+  const [aiWritten, setAiWritten] = useState(false);
   const [publishing, startPublishing] = useTransition();
+
+  // Fetch (and cache) an AI-written title/description when the dialog opens
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setLoadingMeta(true);
+    prepareClipMetadata(clipId)
+      .then((meta) => {
+        if (cancelled) return;
+        if (meta.title) setTitle(meta.title);
+        if (meta.description) setDescription(meta.description);
+        setAiWritten(meta.generated);
+      })
+      .finally(() => !cancelled && setLoadingMeta(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, clipId]);
 
   function onPublish() {
     // Description hashtags double as tags
@@ -74,28 +94,47 @@ export function PublishDialog({
             Publish to YouTube
           </DialogTitle>
           <DialogDescription>
-            Uploads to your connected channel. Unverified apps land as private drafts.
+            {loadingMeta ? (
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="size-3.5 animate-pulse" aria-hidden />
+                Writing a title &amp; description…
+              </span>
+            ) : aiWritten ? (
+              "AI-written title & description — edit as you like."
+            ) : (
+              "Uploads to your connected channel. Unverified apps land as private drafts."
+            )}
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
           <div className="grid gap-2">
             <Label htmlFor="yt-title">Title</Label>
-            <Input
-              id="yt-title"
-              value={title}
-              maxLength={100}
-              onChange={(e) => setTitle(e.target.value)}
-            />
+            <div className="relative">
+              <Input
+                id="yt-title"
+                value={title}
+                maxLength={100}
+                disabled={loadingMeta}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+              {loadingMeta && (
+                <Loader2
+                  className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground"
+                  aria-hidden
+                />
+              )}
+            </div>
           </div>
           <div className="grid gap-2">
             <Label htmlFor="yt-desc">Description</Label>
             <textarea
               id="yt-desc"
               value={description}
+              disabled={loadingMeta}
               onChange={(e) => setDescription(e.target.value)}
-              rows={4}
-              className="min-h-24 w-full resize-y rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              rows={5}
+              className="min-h-28 w-full resize-y rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
             />
           </div>
           <div className="grid gap-2">
@@ -120,7 +159,7 @@ export function PublishDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={onPublish} disabled={publishing || !title.trim()}>
+          <Button onClick={onPublish} disabled={publishing || loadingMeta || !title.trim()}>
             {publishing ? (
               <Loader2 className="size-4 animate-spin" aria-hidden />
             ) : (

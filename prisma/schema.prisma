@@ -65,8 +65,10 @@ model Clip {
   filePath    String? // final deliverable (rendered clip, or raw until rendered)
   cropTrack   String? // face-aware pan track JSON (see scripts/detect_faces.py)
   effects     String? // AI-placed sound effects JSON: [{ time, effect, reason }]
-  youtubeId   String? // set once published to YouTube
-  youtubeUrl  String?
+  ytTitle       String? // AI-written YouTube title (cached)
+  ytDescription String? // AI-written YouTube description (cached)
+  youtubeId     String? // set once published to YouTube
+  youtubeUrl    String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

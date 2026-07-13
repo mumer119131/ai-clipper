@@ -206,3 +206,59 @@ export async function submitClipFinderOutput(
   revalidatePath(`/videos/${videoId}`);
   return { ok: true, message: `Loaded ${specs.length} clip(s) — review them below.` };
 }
+
+/**
+ * Title + description for the publish dialog. Returns cached AI metadata if
+ * present; otherwise generates it (when a provider is configured) and caches
+ * it, or falls back to the clip's hook + hashtags.
+ */
+export async function prepareClipMetadata(
+  clipId: string,
+): Promise<{ title: string; description: string; generated: boolean }> {
+  const clip = await db.clip.findUnique({
+    where: { id: clipId },
+    include: { video: { include: { transcripts: { take: 1 } } } },
+  });
+  if (!clip) return { title: "", description: "", generated: false };
+
+  const hashtags: string[] = JSON.parse(clip.hashtags);
+  const fallback = () => ({
+    title: clip.title,
+    description: [clip.hook, hashtags.map((h) => `#${h}`).join(" ")].filter(Boolean).join("\n\n"),
+    generated: false,
+  });
+
+  // Cached from a previous open
+  if (clip.ytTitle && clip.ytDescription) {
+    return { title: clip.ytTitle, description: clip.ytDescription, generated: true };
+  }
+
+  const { defaultProvider, modelFor } = await import("@/lib/ai/providers");
+  const provider = await defaultProvider();
+  if (!provider) return fallback();
+
+  try {
+    const { generateYoutubeMeta } = await import("@/lib/pipeline/youtube-meta");
+    const { excerptFor } = await import("@/lib/excerpt");
+    const segments = clip.video.transcripts[0]
+      ? JSON.parse(clip.video.transcripts[0].segments)
+      : [];
+    const meta = await generateYoutubeMeta({
+      model: modelFor(provider),
+      local: provider.kind === "ollama",
+      clipTitle: clip.title,
+      hook: clip.hook,
+      reason: clip.reason,
+      category: clip.category,
+      hashtags,
+      excerpt: excerptFor(segments, clip.start, clip.end),
+    });
+    await db.clip.update({
+      where: { id: clipId },
+      data: { ytTitle: meta.title, ytDescription: meta.description },
+    });
+    return { ...meta, generated: true };
+  } catch {
+    return fallback();
+  }
+}
