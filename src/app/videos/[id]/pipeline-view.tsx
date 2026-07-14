@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
   AlertTriangle,
   Captions,
+  CalendarClock,
   Download as DownloadIcon,
   CheckCircle2,
   CircleDashed,
@@ -26,6 +27,7 @@ import { rerenderClip, retryJob } from "./actions";
 import { ReviewPanel } from "./review-panel";
 import { PublishDialog } from "./publish-dialog";
 import { ManualFinder } from "./manual-finder";
+import { formatPkt } from "@/lib/schedule";
 import { toast } from "sonner";
 
 const STAGES = [
@@ -61,6 +63,7 @@ type ClipData = {
   vertical: boolean;
   excerpt: string;
   youtubeUrl: string | null;
+  scheduledAt: string | null;
 };
 
 type ApiPayload = {
@@ -317,6 +320,12 @@ export function PipelineView({
                         </button>
                       )}
                     </div>
+                  )}
+                  {clip.scheduledAt && new Date(clip.scheduledAt).getTime() > Date.now() && (
+                    <p className="mt-2 flex items-center justify-center gap-1.5 rounded-lg border border-info/40 bg-info/10 py-2 text-xs font-medium text-info">
+                      <CalendarClock className="size-3.5" aria-hidden />
+                      Scheduled · {formatPkt(new Date(clip.scheduledAt).getTime())}
+                    </p>
                   )}
                   {clip.vertical && clip.hasFile && (
                     clip.youtubeUrl ? (

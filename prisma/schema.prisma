@@ -67,8 +67,9 @@ model Clip {
   effects     String? // AI-placed sound effects JSON: [{ time, effect, reason }]
   ytTitle       String? // AI-written YouTube title (cached)
   ytDescription String? // AI-written YouTube description (cached)
-  youtubeId     String? // set once published to YouTube
+  youtubeId     String? // set once uploaded to YouTube
   youtubeUrl    String?
+  scheduledAt   DateTime? // intended publish time (YouTube publishAt); null = published now
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

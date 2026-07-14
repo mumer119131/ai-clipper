@@ -51,7 +51,9 @@ export function buildClipFinderPrompt(
     `      "category": "<one of: ${CATEGORIES.join(", ")}>",`,
     `      "reason": "<one sentence on why it works>",`,
     `      "score": <virality 0-100>,`,
-    `      "hashtags": ["<lowercase, no # symbol>", "..."]`,
+    `      "hashtags": ["<lowercase, no # symbol>", "..."],`,
+    `      "youtubeTitle": "<curiosity-driven YouTube title, <=100 chars, one emoji ok>",`,
+    `      "youtubeDescription": "<2-4 engaging sentences, then a blank line, then hashtags>"`,
     `    }`,
     `  ]`,
     `}`,
@@ -70,6 +72,8 @@ type RawClip = {
   reason?: unknown;
   score?: unknown;
   hashtags?: unknown;
+  youtubeTitle?: unknown;
+  youtubeDescription?: unknown;
 };
 
 function extractJson(raw: string): unknown {
@@ -144,6 +148,8 @@ export function parseClipFinderOutput(
       hashtags: Array.isArray(c.hashtags)
         ? c.hashtags.map((h) => String(h).replace(/^#/, "").toLowerCase()).filter(Boolean).slice(0, 6)
         : [],
+      ytTitle: String(c.youtubeTitle ?? "").trim().slice(0, 100) || null,
+      ytDescription: String(c.youtubeDescription ?? "").trim().slice(0, 5000) || null,
     });
   }
 

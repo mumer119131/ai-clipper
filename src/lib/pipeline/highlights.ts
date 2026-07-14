@@ -31,6 +31,14 @@ const pass2Schema = z.object({
         hook: z.string().nullish().describe("Short on-screen hook line for the first seconds"),
         hashtags: z.array(z.string()).default([]).describe("Lowercase hashtags without #"),
         score: z.coerce.number().default(50),
+        youtubeTitle: z
+          .string()
+          .default("")
+          .describe("YouTube title, <=100 chars, curiosity-driven, one emoji ok"),
+        youtubeDescription: z
+          .string()
+          .default("")
+          .describe("2-4 engaging sentences, then a blank line, then hashtags"),
       }),
     )
     .default([]),
@@ -146,7 +154,7 @@ export async function findHighlights(opts: {
       clipCount === "auto"
         ? `Below are candidate moments found across the whole video. Choose every genuinely strong one (up to ${maxClips}) — use your judgment on how many this video deserves. Avoid near-duplicates and favor variety of category.`
         : `Below are candidate moments found across the whole video. Choose exactly ${Math.min(maxClips, deduped.length)} — the strongest ones, avoiding near-duplicates and favoring variety of category.`,
-      `For each chosen clip write a punchy title, a short on-screen hook line, up to 6 hashtags (no # symbol), and a 0-100 virality score.`,
+      `For each chosen clip write: a punchy title, a short on-screen hook line, up to 6 hashtags (no # symbol), a 0-100 virality score, and YouTube publishing metadata — a curiosity-driven youtubeTitle (<=100 chars, one emoji is fine, no ALL CAPS) and a youtubeDescription (2-4 engaging sentences, then a blank line, then relevant hashtags).`,
       ``,
       `Candidates:`,
       ...deduped.map(
@@ -171,6 +179,8 @@ export async function findHighlights(opts: {
       category: cand.category,
       score: Math.max(0, Math.min(100, chosen.score)),
       hashtags: chosen.hashtags.map((h) => h.replace(/^#/, "").toLowerCase()).filter(Boolean),
+      ytTitle: chosen.youtubeTitle?.trim().slice(0, 100) || null,
+      ytDescription: chosen.youtubeDescription?.trim().slice(0, 5000) || null,
     });
   }
   if (clips.length === 0) throw new Error("The AI selected no final clips.");

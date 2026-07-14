@@ -121,6 +121,8 @@ async function runAnalysis(job: Job, video: Video): Promise<void> {
       category: spec.category,
       score: spec.score,
       hashtags: JSON.stringify(spec.hashtags),
+      ytTitle: spec.ytTitle,
+      ytDescription: spec.ytDescription,
       status: "suggested",
     })),
   });

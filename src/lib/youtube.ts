@@ -87,16 +87,26 @@ async function authedClient(): Promise<OAuth2> {
 
 export type UploadResult = { videoId: string; url: string };
 
-/** Upload a rendered clip to YouTube. Returns the new video's id + URL. */
+/** Upload a rendered clip to YouTube. Returns the new video's id + URL.
+ *  When `publishAt` (RFC3339 UTC) is set, the video uploads as private and
+ *  YouTube publishes it automatically at that time. */
 export async function uploadClip(opts: {
   filePath: string;
   title: string;
   description: string;
   tags: string[];
   privacy: "private" | "unlisted" | "public";
+  publishAt?: string;
 }): Promise<UploadResult> {
   const client = await authedClient();
   const yt = google.youtube({ version: "v3", auth: client });
+
+  // publishAt requires the video to be private at upload time
+  const status: Record<string, unknown> = {
+    privacyStatus: opts.publishAt ? "private" : opts.privacy,
+    selfDeclaredMadeForKids: false,
+  };
+  if (opts.publishAt) status.publishAt = opts.publishAt;
 
   const res = await yt.videos.insert({
     part: ["snippet", "status"],
@@ -107,10 +117,7 @@ export async function uploadClip(opts: {
         tags: opts.tags.slice(0, 15),
         categoryId: "24", // Entertainment
       },
-      status: {
-        privacyStatus: opts.privacy,
-        selfDeclaredMadeForKids: false,
-      },
+      status,
     },
     media: { body: createReadStream(opts.filePath) },
   });

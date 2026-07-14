@@ -57,6 +57,7 @@ export async function buildVideoPayload(videoId: string) {
       vertical: Boolean(c.filePath?.includes("/renders/")),
       excerpt: excerptFor(segments, c.start, c.end),
       youtubeUrl: c.youtubeUrl,
+      scheduledAt: c.scheduledAt ? c.scheduledAt.toISOString() : null,
     })),
   };
 }

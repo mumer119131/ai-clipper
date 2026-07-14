@@ -192,6 +192,8 @@ export async function submitClipFinderOutput(
       category: spec.category,
       score: spec.score,
       hashtags: JSON.stringify(spec.hashtags),
+      ytTitle: spec.ytTitle,
+      ytDescription: spec.ytDescription,
       status: "suggested",
     })),
   });
@@ -260,5 +262,66 @@ export async function prepareClipMetadata(
     return { ...meta, generated: true };
   } catch {
     return fallback();
+  }
+}
+
+/** Suggested next posting slot (PKT) based on already-scheduled uploads. */
+export async function getScheduleSuggestion(): Promise<{
+  iso: string;
+  inputValue: string;
+  label: string;
+}> {
+  const { suggestNextSlot, toPktInputValue, formatPkt } = await import("@/lib/schedule");
+  const taken = await db.clip.findMany({
+    where: { scheduledAt: { gt: new Date() } },
+    select: { scheduledAt: true },
+  });
+  const ms = suggestNextSlot(taken.map((t) => t.scheduledAt!.getTime()));
+  return { iso: new Date(ms).toISOString(), inputValue: toPktInputValue(ms), label: formatPkt(ms) };
+}
+
+/** Upload a rendered clip now but schedule its public release for `publishAtIso`. */
+export async function scheduleClipUpload(
+  clipId: string,
+  input: { title: string; description: string; tags: string[]; publishAtIso: string },
+): Promise<{ ok: boolean; message: string; url?: string }> {
+  const account = await getConnectedAccount();
+  if (!account) return { ok: false, message: "Connect a YouTube channel in Settings first." };
+
+  const clip = await db.clip.findUnique({ where: { id: clipId } });
+  if (!clip?.filePath) return { ok: false, message: "Clip has no rendered file yet." };
+  if (!clip.filePath.includes("/renders/")) {
+    return { ok: false, message: "Only rendered clips can be published." };
+  }
+  if (clip.youtubeId) return { ok: false, message: "This clip is already published or scheduled." };
+  if (!input.title.trim()) return { ok: false, message: "A title is required." };
+
+  const publishAt = new Date(input.publishAtIso);
+  if (isNaN(publishAt.getTime())) return { ok: false, message: "Invalid schedule time." };
+  if (publishAt.getTime() < Date.now() + 10 * 60_000) {
+    return { ok: false, message: "Pick a time at least 10 minutes from now." };
+  }
+
+  try {
+    const { videoId, url } = await uploadClip({
+      filePath: clip.filePath,
+      title: input.title,
+      description: input.description,
+      tags: input.tags,
+      privacy: "private",
+      publishAt: publishAt.toISOString(),
+    });
+    await db.clip.update({
+      where: { id: clipId },
+      data: { youtubeId: videoId, youtubeUrl: url, scheduledAt: publishAt },
+    });
+    revalidatePath(`/videos/${clip.videoId}`);
+    return { ok: true, message: "Uploaded — scheduled to publish on YouTube.", url };
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err);
+    let message = raw.slice(0, 250);
+    if (/quota/i.test(raw)) message = "YouTube upload quota exceeded for today (~6 uploads/day).";
+    else if (/invalid_grant|token/i.test(raw)) message = "YouTube session expired — reconnect in Settings.";
+    return { ok: false, message };
   }
 }

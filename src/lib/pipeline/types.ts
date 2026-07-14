@@ -12,4 +12,7 @@ export type ClipSpec = {
   category: string;
   score: number;
   hashtags: string[];
+  /** YouTube-optimized metadata written during clip finding (may be null). */
+  ytTitle: string | null;
+  ytDescription: string | null;
 };
