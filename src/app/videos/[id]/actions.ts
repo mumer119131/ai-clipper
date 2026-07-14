@@ -3,7 +3,6 @@
 import { rm } from "fs/promises";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { getConnectedAccount, uploadClip } from "@/lib/youtube";
 
 export async function retryJob(videoId: string): Promise<void> {
   const job = await db.job.findFirst({ where: { videoId }, orderBy: { createdAt: "desc" } });
@@ -116,43 +115,6 @@ export async function rerenderClip(clipId: string): Promise<{ ok: boolean; messa
     data: { filePath: clip.rawPath, effects: null, status: "approved" },
   });
   return renderApprovedClips(clip.videoId);
-}
-
-/** Publish a rendered clip to the connected YouTube channel. */
-export async function publishClipToYoutube(
-  clipId: string,
-  input: { title: string; description: string; tags: string[]; privacy: "private" | "unlisted" | "public" },
-): Promise<{ ok: boolean; message: string; url?: string }> {
-  const account = await getConnectedAccount();
-  if (!account) return { ok: false, message: "Connect a YouTube channel in Settings first." };
-
-  const clip = await db.clip.findUnique({ where: { id: clipId } });
-  if (!clip?.filePath) return { ok: false, message: "Clip has no rendered file yet." };
-  if (!clip.filePath.includes("/renders/")) {
-    return { ok: false, message: "Only rendered clips can be published." };
-  }
-  if (clip.youtubeId) return { ok: false, message: "This clip is already published." };
-  if (!input.title.trim()) return { ok: false, message: "A title is required." };
-
-  try {
-    const { videoId, url } = await uploadClip({
-      filePath: clip.filePath,
-      title: input.title,
-      description: input.description,
-      tags: input.tags,
-      privacy: input.privacy,
-    });
-    await db.clip.update({ where: { id: clipId }, data: { youtubeId: videoId, youtubeUrl: url } });
-    revalidatePath(`/videos/${clip.videoId}`);
-    return { ok: true, message: "Published to YouTube (as a private draft).", url };
-  } catch (err) {
-    const raw = err instanceof Error ? err.message : String(err);
-    // Surface the most common failures in plain language
-    let message = raw.slice(0, 250);
-    if (/quota/i.test(raw)) message = "YouTube upload quota exceeded for today (~6 uploads/day).";
-    else if (/invalid_grant|token/i.test(raw)) message = "YouTube session expired — reconnect in Settings.";
-    return { ok: false, message };
-  }
 }
 
 /** Self clip finder: parse the JSON the user pasted from their own AI. */
@@ -278,50 +240,4 @@ export async function getScheduleSuggestion(): Promise<{
   });
   const ms = suggestNextSlot(taken.map((t) => t.scheduledAt!.getTime()));
   return { iso: new Date(ms).toISOString(), inputValue: toPktInputValue(ms), label: formatPkt(ms) };
-}
-
-/** Upload a rendered clip now but schedule its public release for `publishAtIso`. */
-export async function scheduleClipUpload(
-  clipId: string,
-  input: { title: string; description: string; tags: string[]; publishAtIso: string },
-): Promise<{ ok: boolean; message: string; url?: string }> {
-  const account = await getConnectedAccount();
-  if (!account) return { ok: false, message: "Connect a YouTube channel in Settings first." };
-
-  const clip = await db.clip.findUnique({ where: { id: clipId } });
-  if (!clip?.filePath) return { ok: false, message: "Clip has no rendered file yet." };
-  if (!clip.filePath.includes("/renders/")) {
-    return { ok: false, message: "Only rendered clips can be published." };
-  }
-  if (clip.youtubeId) return { ok: false, message: "This clip is already published or scheduled." };
-  if (!input.title.trim()) return { ok: false, message: "A title is required." };
-
-  const publishAt = new Date(input.publishAtIso);
-  if (isNaN(publishAt.getTime())) return { ok: false, message: "Invalid schedule time." };
-  if (publishAt.getTime() < Date.now() + 10 * 60_000) {
-    return { ok: false, message: "Pick a time at least 10 minutes from now." };
-  }
-
-  try {
-    const { videoId, url } = await uploadClip({
-      filePath: clip.filePath,
-      title: input.title,
-      description: input.description,
-      tags: input.tags,
-      privacy: "private",
-      publishAt: publishAt.toISOString(),
-    });
-    await db.clip.update({
-      where: { id: clipId },
-      data: { youtubeId: videoId, youtubeUrl: url, scheduledAt: publishAt },
-    });
-    revalidatePath(`/videos/${clip.videoId}`);
-    return { ok: true, message: "Uploaded — scheduled to publish on YouTube.", url };
-  } catch (err) {
-    const raw = err instanceof Error ? err.message : String(err);
-    let message = raw.slice(0, 250);
-    if (/quota/i.test(raw)) message = "YouTube upload quota exceeded for today (~6 uploads/day).";
-    else if (/invalid_grant|token/i.test(raw)) message = "YouTube session expired — reconnect in Settings.";
-    return { ok: false, message };
-  }
 }

@@ -1,5 +1,7 @@
 import "server-only";
 import { createReadStream } from "fs";
+import { stat } from "fs/promises";
+import { Transform } from "stream";
 import { google } from "googleapis";
 
 type OAuth2 = InstanceType<typeof google.auth.OAuth2>;
@@ -97,6 +99,8 @@ export async function uploadClip(opts: {
   tags: string[];
   privacy: "private" | "unlisted" | "public";
   publishAt?: string;
+  /** Reports upload fraction 0..1 as bytes flow to YouTube. */
+  onProgress?: (fraction: number) => void;
 }): Promise<UploadResult> {
   const client = await authedClient();
   const yt = google.youtube({ version: "v3", auth: client });
@@ -107,6 +111,19 @@ export async function uploadClip(opts: {
     selfDeclaredMadeForKids: false,
   };
   if (opts.publishAt) status.publishAt = opts.publishAt;
+
+  // Count bytes as the file streams to YouTube. Clamp to 0.99 so the bar
+  // doesn't hit 100% before YouTube finishes processing the upload.
+  const total = (await stat(opts.filePath)).size;
+  let sent = 0;
+  const counter = new Transform({
+    transform(chunk, _enc, cb) {
+      sent += chunk.length;
+      if (opts.onProgress && total > 0) opts.onProgress(Math.min(0.99, sent / total));
+      cb(null, chunk);
+    },
+  });
+  const body = createReadStream(opts.filePath).pipe(counter);
 
   const res = await yt.videos.insert({
     part: ["snippet", "status"],
@@ -119,7 +136,7 @@ export async function uploadClip(opts: {
       },
       status,
     },
-    media: { body: createReadStream(opts.filePath) },
+    media: { body },
   });
 
   const videoId = res.data.id;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CalendarClock, Loader2, MonitorPlay, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,12 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import {
-  getScheduleSuggestion,
-  prepareClipMetadata,
-  publishClipToYoutube,
-  scheduleClipUpload,
-} from "./actions";
+import { getScheduleSuggestion, prepareClipMetadata } from "./actions";
 import { formatPkt, pktInputToUtcIso, suggestNextSlot, toPktInputValue } from "@/lib/schedule";
 
 type Privacy = "private" | "unlisted" | "public";
@@ -56,7 +51,8 @@ export function PublishDialog({
   const [suggestLabel, setSuggestLabel] = useState<string | null>(null);
   const [loadingMeta, setLoadingMeta] = useState(true);
   const [aiWritten, setAiWritten] = useState(false);
-  const [publishing, startPublishing] = useTransition();
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
 
   // Fetch (and cache) AI-written title/description when the dialog opens
   useEffect(() => {
@@ -99,34 +95,64 @@ export function PublishDialog({
     };
   }, [mode, when]);
 
-  function run() {
+  async function run() {
     const tags = Array.from(description.matchAll(/#(\w+)/g)).map((m) => m[1]);
-    startPublishing(async () => {
-      const result =
-        mode === "schedule"
-          ? await scheduleClipUpload(clipId, {
-              title,
-              description,
-              tags,
-              publishAtIso: pktInputToUtcIso(when),
-            })
-          : await publishClipToYoutube(clipId, { title, description, tags, privacy });
-      if (result.ok) {
-        toast.success(result.message, {
-          action: result.url
-            ? { label: "Open", onClick: () => window.open(result.url, "_blank") }
-            : undefined,
-          duration: 8000,
-        });
-        onOpenChange(false);
-        onPublished();
-      } else {
-        toast.error(result.message, { duration: 8000 });
+    setUploading(true);
+    setProgress(0);
+    let result: { ok: boolean; url?: string; scheduled?: boolean; message?: string } | null = null;
+
+    try {
+      const res = await fetch(`/api/clips/${clipId}/publish`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          title,
+          description,
+          tags,
+          privacy,
+          publishAtIso: mode === "schedule" ? pktInputToUtcIso(when) : undefined,
+        }),
+      });
+      if (!res.body) throw new Error("no stream");
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const msg = JSON.parse(line);
+          if (msg.type === "progress") setProgress(msg.value);
+          else if (msg.type === "done") result = { ok: true, url: msg.url, scheduled: msg.scheduled };
+          else if (msg.type === "error") result = { ok: false, message: msg.message };
+        }
       }
-    });
+    } catch {
+      result = { ok: false, message: "Upload failed — check your connection and try again." };
+    }
+
+    setUploading(false);
+    if (result?.ok) {
+      setProgress(1);
+      toast.success(result.scheduled ? "Uploaded — scheduled to publish on YouTube." : "Published to YouTube.", {
+        action: result.url
+          ? { label: "Open", onClick: () => window.open(result.url, "_blank") }
+          : undefined,
+        duration: 8000,
+      });
+      onOpenChange(false);
+      onPublished();
+    } else {
+      toast.error(result?.message ?? "Upload failed.", { duration: 8000 });
+    }
   }
 
-  const busy = publishing || loadingMeta;
+  const busy = uploading || loadingMeta;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -237,24 +263,45 @@ export function PublishDialog({
               </p>
             </div>
           )}
+
+          {uploading && (
+            <div className="grid gap-1.5" aria-live="polite">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>Uploading to YouTube…</span>
+                <span className="tabular-nums">{Math.round(progress * 100)}%</span>
+              </div>
+              <div
+                className="h-2 w-full overflow-hidden rounded-full bg-muted"
+                role="progressbar"
+                aria-valuenow={Math.round(progress * 100)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-200"
+                  style={{ width: `${Math.max(3, progress * 100)}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={uploading}>
             Cancel
           </Button>
           <Button
             onClick={run}
             disabled={busy || !title.trim() || (mode === "schedule" && !when)}
           >
-            {publishing ? (
+            {uploading ? (
               <Loader2 className="size-4 animate-spin" aria-hidden />
             ) : mode === "schedule" ? (
               <CalendarClock className="size-4" aria-hidden />
             ) : (
               <MonitorPlay className="size-4" aria-hidden />
             )}
-            {publishing ? "Uploading…" : mode === "schedule" ? "Schedule" : "Publish"}
+            {uploading ? "Uploading…" : mode === "schedule" ? "Schedule" : "Publish"}
           </Button>
         </DialogFooter>
       </DialogContent>
