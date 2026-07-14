@@ -13,7 +13,11 @@ export type CropTrack = {
   track: { t: number; x: number }[];
 };
 
-const VENV_PYTHON = path.join(process.cwd(), ".venv", "bin", "python");
+// venv layout differs by OS: Scripts\python.exe on Windows, bin/python elsewhere
+const VENV_PYTHON =
+  process.platform === "win32"
+    ? path.join(process.cwd(), ".venv", "Scripts", "python.exe")
+    : path.join(process.cwd(), ".venv", "bin", "python");
 const SCRIPT = path.join(process.cwd(), "scripts", "detect_faces.py");
 
 /**

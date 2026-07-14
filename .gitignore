@@ -51,3 +51,6 @@ storage/
 
 # but keep the example template
 !.env.example
+
+# downloaded ffmpeg/yt-dlp binaries (Windows setup)
+/bin

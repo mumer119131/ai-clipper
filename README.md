@@ -37,7 +37,21 @@ INGEST → TRANSCRIPT → AI HIGHLIGHTS → [your review] → DOWNLOAD → RENDE
 - **OpenCV (YuNet)** in a Python venv — face detection for smart cropping
 - **yt-dlp** + **ffmpeg** — download, cut, and audio mixing
 
-## Prerequisites
+## Quick start — Windows
+
+In **Git Bash** (ships with [Git for Windows](https://git-scm.com/download/win)):
+
+```bash
+bash scripts/setup-windows.sh
+```
+
+This one script downloads ffmpeg + yt-dlp into `./bin`, sets up Python/OpenCV
+for face-aware cropping, generates `.env`, installs deps, prepares the database,
+and starts the app on <http://localhost:3000>. It's safe to re-run — it skips
+anything already installed, so use it to start the app too. (Node.js is the only
+prerequisite; the script installs it via `winget` if missing.)
+
+## Prerequisites (macOS / Linux)
 
 ```bash
 # System tools
