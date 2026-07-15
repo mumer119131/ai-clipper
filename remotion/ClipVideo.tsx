@@ -74,23 +74,29 @@ const FaceAwareVideo: React.FC<{ videoSrc: string; crop: CropTrack }> = ({ video
  * audio isn't doubled.
  */
 const BlurFitVideo: React.FC<{ videoSrc: string }> = ({ videoSrc }) => {
+  // Each layer gets its own AbsoluteFill so they overlay — AbsoluteFill is a
+  // flex column, so bare siblings would stack vertically instead of overlapping.
   return (
     <AbsoluteFill>
-      <OffthreadVideo
-        src={videoSrc}
-        muted
-        style={{
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          transform: "scale(1.2)", // overscan so the blur has no transparent edges
-          filter: "blur(38px) brightness(0.55)",
-        }}
-      />
-      <OffthreadVideo
-        src={videoSrc}
-        style={{ width: "100%", height: "100%", objectFit: "contain" }}
-      />
+      <AbsoluteFill>
+        <OffthreadVideo
+          src={videoSrc}
+          muted
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            transform: "scale(1.2)", // overscan so the blur has no transparent edges
+            filter: "blur(38px) brightness(0.55)",
+          }}
+        />
+      </AbsoluteFill>
+      <AbsoluteFill>
+        <OffthreadVideo
+          src={videoSrc}
+          style={{ width: "100%", height: "100%", objectFit: "contain" }}
+        />
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 };
