@@ -42,6 +42,11 @@ const WATERMARK_CORNERS: { id: WatermarkPosition; label: string }[] = [
   { id: "bottom-right", label: "Bot R" },
 ];
 
+/** Base UI's Slider returns a number for a single thumb, an array for a range. */
+function sliderValues(v: number | readonly number[]): number[] {
+  return Array.isArray(v) ? [...v] : [v as number];
+}
+
 /** Miniature caption preview rendered with plain CSS, one per template. */
 function TemplatePreview({ template }: { template: CaptionTemplate }) {
   const base = "flex h-16 w-full items-end justify-center rounded-md bg-gradient-to-b from-slate-700 to-slate-900 pb-2";
@@ -132,7 +137,7 @@ export function GenerationOptions({
           step={5}
           value={[value.minLength, value.maxLength]}
           onValueChange={(vals) => {
-            const [min, max] = vals as number[];
+            const [min, max] = sliderValues(vals);
             onChange({ ...value, minLength: Math.min(min, max), maxLength: Math.max(min, max) });
           }}
           aria-label="Clip length range in seconds"
@@ -166,7 +171,7 @@ export function GenerationOptions({
               max={COUNT_BOUNDS.max}
               step={1}
               value={[value.clipCount as number]}
-              onValueChange={(vals) => onChange({ ...value, clipCount: (vals as number[])[0] })}
+              onValueChange={(vals) => onChange({ ...value, clipCount: sliderValues(vals)[0] })}
               aria-label="Number of clips"
               className="flex-1"
             />
@@ -399,7 +404,7 @@ export function GenerationOptions({
                 step={0.05}
                 value={[value.watermarkOpacity]}
                 onValueChange={(vals) =>
-                  onChange({ ...value, watermarkOpacity: (vals as number[])[0] })
+                  onChange({ ...value, watermarkOpacity: sliderValues(vals)[0] })
                 }
                 aria-label="Watermark opacity"
               />
