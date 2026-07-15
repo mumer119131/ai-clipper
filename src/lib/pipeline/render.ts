@@ -11,15 +11,21 @@ let bundled: Promise<string> | null = null;
 
 // --- CPU/heat controls -------------------------------------------------------
 // Remotion renders every frame through headless Chrome and encodes with x264;
-// left unbounded it saturates all cores and cooks laptops. Cap the parallelism
-// (leave headroom for the rest of the machine), use a faster x264 preset (tiny
-// quality/size cost on short vertical clips, big CPU/time savings), and let the
-// OS media engine encode when it can (VideoToolbox on macOS → far less heat).
-// All three are overridable via env for beefier or more frugal machines.
+// left unbounded it saturates all cores and cooks laptops. So by default we run
+// only a few parallel frame workers (leaving most of the CPU idle), use a faster
+// x264 preset (tiny quality/size cost on short clips, big CPU savings), and let
+// the OS media engine encode when it can (VideoToolbox on macOS → far less heat).
+// All overridable via env for beefier or more frugal machines.
+//
+// RENDER_CONCURRENCY defaults conservatively to ~a quarter of the CPU threads
+// (1–4). Clips still render one at a time; this only bounds parallelism *within*
+// a render. Set RENDER_CONCURRENCY=1 for the coolest, slowest renders, or raise
+// it to trade heat for speed.
 const RENDER_CONCURRENCY = (() => {
   const env = Number(process.env.RENDER_CONCURRENCY);
   if (Number.isFinite(env) && env >= 1) return Math.floor(env);
-  return Math.max(1, Math.floor((os.cpus().length || 4) / 2));
+  const threads = os.cpus().length || 4;
+  return Math.max(1, Math.min(4, Math.floor(threads / 4)));
 })();
 
 const RENDER_X264_PRESET = (process.env.RENDER_X264_PRESET as X264Preset) || "faster";
