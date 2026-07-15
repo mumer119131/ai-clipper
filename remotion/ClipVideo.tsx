@@ -9,7 +9,7 @@ import {
 } from "remotion";
 import { loadFont } from "@remotion/google-fonts/Inter";
 import { Captions } from "./Captions";
-import type { ClipProps, CropTrack } from "./props";
+import type { ClipProps, CropTrack, WatermarkPosition } from "./props";
 
 const { fontFamily } = loadFont("normal", { weights: ["700", "800", "900"] });
 
@@ -147,6 +147,42 @@ const ProgressBar: React.FC<{ accent: string }> = ({ accent }) => {
   );
 };
 
+// px relative to the 1080-wide frame — deliberately small so it deters
+// re-uploaders without covering the content.
+const WATERMARK_PX: Record<ClipProps["watermarkSize"], number> = { sm: 28, md: 40, lg: 54 };
+const WM_MARGIN = 44;
+
+const Watermark: React.FC<{
+  text: string;
+  position: WatermarkPosition;
+  size: ClipProps["watermarkSize"];
+  opacity: number;
+}> = ({ text, position, size, opacity }) => {
+  const isTop = position.startsWith("top");
+  const isRight = position.endsWith("right");
+  return (
+    <div
+      style={{
+        position: "absolute",
+        // keep bottom watermarks clear of the progress bar
+        ...(isTop ? { top: WM_MARGIN } : { bottom: WM_MARGIN }),
+        ...(isRight ? { right: WM_MARGIN } : { left: WM_MARGIN }),
+        fontSize: WATERMARK_PX[size],
+        fontWeight: 800,
+        color: "#fff",
+        opacity,
+        letterSpacing: 0.5,
+        textShadow: "0 2px 8px rgba(0,0,0,0.6)",
+        pointerEvents: "none",
+        userSelect: "none",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {text}
+    </div>
+  );
+};
+
 export const ClipVideo: React.FC<ClipProps> = ({
   videoSrc,
   hook,
@@ -156,6 +192,10 @@ export const ClipVideo: React.FC<ClipProps> = ({
   template,
   captionSize,
   cropTrack,
+  watermark,
+  watermarkPosition,
+  watermarkSize,
+  watermarkOpacity,
 }) => {
   return (
     <AbsoluteFill style={{ background: "#000", fontFamily }}>
@@ -180,6 +220,14 @@ export const ClipVideo: React.FC<ClipProps> = ({
       {hook && <HookCard hook={hook} accent={accent} />}
       <Captions words={words} accent={accent} template={template} size={captionSize} />
       {showProgressBar && <ProgressBar accent={accent} />}
+      {watermark ? (
+        <Watermark
+          text={watermark}
+          position={watermarkPosition}
+          size={watermarkSize}
+          opacity={watermarkOpacity}
+        />
+      ) : null}
     </AbsoluteFill>
   );
 };

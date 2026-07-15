@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -13,9 +14,12 @@ import {
 import {
   COUNT_BOUNDS,
   LENGTH_BOUNDS,
+  WATERMARK_MAX_LEN,
+  WATERMARK_OPACITY_BOUNDS,
   type CaptionSize,
   type CaptionTemplate,
   type GenerationSettings,
+  type WatermarkPosition,
 } from "@/lib/generation-settings";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +33,13 @@ const SIZES: { id: CaptionSize; label: string }[] = [
   { id: "sm", label: "S" },
   { id: "md", label: "M" },
   { id: "lg", label: "L" },
+];
+
+const WATERMARK_CORNERS: { id: WatermarkPosition; label: string }[] = [
+  { id: "top-left", label: "Top L" },
+  { id: "top-right", label: "Top R" },
+  { id: "bottom-left", label: "Bot L" },
+  { id: "bottom-right", label: "Bot R" },
 ];
 
 /** Miniature caption preview rendered with plain CSS, one per template. */
@@ -295,6 +306,106 @@ export function GenerationOptions({
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Watermark */}
+      <div className="grid gap-3">
+        <div>
+          <Label htmlFor="watermark" className="font-medium">
+            Watermark
+          </Label>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Your channel handle, burned small into every clip so re-uploaders can&apos;t easily
+            claim it. Leave empty for none.
+          </p>
+        </div>
+        <Input
+          id="watermark"
+          value={value.watermark}
+          maxLength={WATERMARK_MAX_LEN}
+          placeholder="@yourchannel"
+          onChange={(e) => onChange({ ...value, watermark: e.target.value })}
+        />
+
+        {value.watermark.trim() && (
+          <div className="grid gap-4 rounded-lg border border-border bg-muted/20 p-3">
+            {/* Position */}
+            <div className="flex items-center justify-between gap-3">
+              <Label className="text-sm text-muted-foreground">Position</Label>
+              <div
+                className="grid grid-cols-2 gap-1 rounded-lg border border-border p-0.5"
+                role="radiogroup"
+                aria-label="Watermark position"
+              >
+                {WATERMARK_CORNERS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={value.watermarkPosition === c.id}
+                    onClick={() => onChange({ ...value, watermarkPosition: c.id })}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                      value.watermarkPosition === c.id
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Size */}
+            <div className="flex items-center justify-between">
+              <Label className="text-sm text-muted-foreground">Size</Label>
+              <div
+                className="flex rounded-lg border border-border p-0.5"
+                role="radiogroup"
+                aria-label="Watermark size"
+              >
+                {SIZES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={value.watermarkSize === s.id}
+                    onClick={() => onChange({ ...value, watermarkSize: s.id })}
+                    className={cn(
+                      "flex size-8 items-center justify-center rounded-md text-sm font-medium transition-colors",
+                      value.watermarkSize === s.id
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Opacity */}
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm text-muted-foreground">Opacity</Label>
+                <span className="text-sm tabular-nums text-muted-foreground">
+                  {Math.round(value.watermarkOpacity * 100)}%
+                </span>
+              </div>
+              <Slider
+                min={WATERMARK_OPACITY_BOUNDS.min}
+                max={WATERMARK_OPACITY_BOUNDS.max}
+                step={0.05}
+                value={[value.watermarkOpacity]}
+                onValueChange={(vals) =>
+                  onChange({ ...value, watermarkOpacity: (vals as number[])[0] })
+                }
+                aria-label="Watermark opacity"
+              />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

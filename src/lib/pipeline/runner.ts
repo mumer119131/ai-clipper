@@ -231,6 +231,10 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
       template: settings.template,
       captionSize: settings.captionSize,
       cropTrack: clip.cropTrack ? JSON.parse(clip.cropTrack) : null,
+      watermark: settings.watermark,
+      watermarkPosition: settings.watermarkPosition,
+      watermarkSize: settings.watermarkSize,
+      watermarkOpacity: settings.watermarkOpacity,
       outPath,
       onProgress: (p) => void update(jobId, { progress: (i + p) / needRender.length }),
     });

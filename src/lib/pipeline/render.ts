@@ -89,10 +89,28 @@ export async function renderClip(opts: {
   template: string;
   captionSize: string;
   cropTrack: unknown | null;
+  watermark: string;
+  watermarkPosition: string;
+  watermarkSize: string;
+  watermarkOpacity: number;
   outPath: string;
   onProgress?: (progress: number) => void;
 }): Promise<void> {
-  const { videoSrc, durationSec, hook, words, template, captionSize, cropTrack, outPath, onProgress } = opts;
+  const {
+    videoSrc,
+    durationSec,
+    hook,
+    words,
+    template,
+    captionSize,
+    cropTrack,
+    watermark,
+    watermarkPosition,
+    watermarkSize,
+    watermarkOpacity,
+    outPath,
+    onProgress,
+  } = opts;
 
   logRenderConfigOnce();
   await ensureBrowser();
@@ -108,6 +126,10 @@ export async function renderClip(opts: {
     template,
     captionSize,
     cropTrack,
+    watermark,
+    watermarkPosition,
+    watermarkSize,
+    watermarkOpacity,
   };
 
   const chromiumOptions = RENDER_GL ? { gl: RENDER_GL } : undefined;

@@ -25,7 +25,14 @@ export type ClipProps = {
   captionSize: CaptionSize;
   /** When set, the crop pans to follow the face; otherwise center-crop. */
   cropTrack: CropTrack | null;
+  /** Small channel-handle watermark. Empty string = no watermark. */
+  watermark: string;
+  watermarkPosition: WatermarkPosition;
+  watermarkSize: CaptionSize;
+  watermarkOpacity: number;
 };
+
+export type WatermarkPosition = "bottom-right" | "bottom-left" | "top-right" | "top-left";
 
 export const FPS = 30;
 export const OUT_WIDTH = 1080;
@@ -41,4 +48,8 @@ export const defaultClipProps: ClipProps = {
   template: "bold",
   captionSize: "md",
   cropTrack: null,
+  watermark: "@yourchannel",
+  watermarkPosition: "bottom-right",
+  watermarkSize: "sm",
+  watermarkOpacity: 0.6,
 };

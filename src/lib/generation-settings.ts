@@ -6,6 +6,20 @@ export type CaptionTemplate = (typeof CAPTION_TEMPLATES)[number];
 export const CAPTION_SIZES = ["sm", "md", "lg"] as const;
 export type CaptionSize = (typeof CAPTION_SIZES)[number];
 
+export const WATERMARK_POSITIONS = [
+  "bottom-right",
+  "bottom-left",
+  "top-right",
+  "top-left",
+] as const;
+export type WatermarkPosition = (typeof WATERMARK_POSITIONS)[number];
+
+export const WATERMARK_SIZES = ["sm", "md", "lg"] as const;
+export type WatermarkSize = (typeof WATERMARK_SIZES)[number];
+
+export const WATERMARK_MAX_LEN = 40;
+export const WATERMARK_OPACITY_BOUNDS = { min: 0.2, max: 1 } as const;
+
 export type GenerationSettings = {
   /** Desired clip length window in seconds. */
   minLength: number;
@@ -22,6 +36,12 @@ export type GenerationSettings = {
   soundEffects: boolean;
   /** "api" = call the configured provider; "self" = paste into your own AI (no cost). */
   clipFinder: "api" | "self";
+  /** Small channel-handle watermark burned into every clip. Empty = off. */
+  watermark: string;
+  watermarkPosition: WatermarkPosition;
+  watermarkSize: WatermarkSize;
+  /** Watermark opacity, 0.2–1. */
+  watermarkOpacity: number;
 };
 
 export const DEFAULT_SETTINGS: GenerationSettings = {
@@ -34,6 +54,10 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
   music: "none",
   soundEffects: true,
   clipFinder: "api",
+  watermark: "",
+  watermarkPosition: "bottom-right",
+  watermarkSize: "sm",
+  watermarkOpacity: 0.6,
 };
 
 export const LENGTH_BOUNDS = { min: 15, max: 180 } as const;
@@ -71,6 +95,21 @@ export function parseSettings(json: string | null | undefined): GenerationSettin
       soundEffects:
         typeof raw.soundEffects === "boolean" ? raw.soundEffects : DEFAULT_SETTINGS.soundEffects,
       clipFinder: raw.clipFinder === "self" ? "self" : "api",
+      watermark:
+        typeof raw.watermark === "string"
+          ? raw.watermark.trim().slice(0, WATERMARK_MAX_LEN)
+          : DEFAULT_SETTINGS.watermark,
+      watermarkPosition: WATERMARK_POSITIONS.includes(raw.watermarkPosition as WatermarkPosition)
+        ? (raw.watermarkPosition as WatermarkPosition)
+        : DEFAULT_SETTINGS.watermarkPosition,
+      watermarkSize: WATERMARK_SIZES.includes(raw.watermarkSize as WatermarkSize)
+        ? (raw.watermarkSize as WatermarkSize)
+        : DEFAULT_SETTINGS.watermarkSize,
+      watermarkOpacity: clamp(
+        Number(raw.watermarkOpacity) || DEFAULT_SETTINGS.watermarkOpacity,
+        WATERMARK_OPACITY_BOUNDS.min,
+        WATERMARK_OPACITY_BOUNDS.max,
+      ),
     };
   } catch {
     return DEFAULT_SETTINGS;

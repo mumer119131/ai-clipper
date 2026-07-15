@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Captions, Clock3, Link2, Loader2, Sparkles, User, Wand2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import { previewVideo, startClipJob } from "./actions";
 import { GenerationOptions } from "./generation-options";
 import { DEFAULT_SETTINGS, type GenerationSettings } from "@/lib/generation-settings";
 import type { VideoMetadata } from "@/lib/ytdlp";
+
+const WATERMARK_LS_KEY = "aiClipperWatermark";
 
 function formatDuration(totalSeconds: number): string {
   const h = Math.floor(totalSeconds / 3600);
@@ -36,6 +38,52 @@ export function ClipForm({
   const [settings, setSettings] = useState<GenerationSettings>(DEFAULT_SETTINGS);
   const [loading, startLoading] = useTransition();
   const [starting, startStarting] = useTransition();
+
+  // The watermark (channel handle) is the same every time, so remember it across
+  // sessions. Loaded in an effect (not the initializer) to avoid hydration drift.
+  const skipFirstPersist = useRef(true);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(WATERMARK_LS_KEY);
+      if (saved) {
+        const wm = JSON.parse(saved) as Partial<GenerationSettings>;
+        setSettings((s) => ({
+          ...s,
+          watermark: typeof wm.watermark === "string" ? wm.watermark : s.watermark,
+          watermarkPosition: wm.watermarkPosition ?? s.watermarkPosition,
+          watermarkSize: wm.watermarkSize ?? s.watermarkSize,
+          watermarkOpacity:
+            typeof wm.watermarkOpacity === "number" ? wm.watermarkOpacity : s.watermarkOpacity,
+        }));
+      }
+    } catch {
+      /* ignore corrupt/unavailable storage */
+    }
+  }, []);
+  useEffect(() => {
+    if (skipFirstPersist.current) {
+      skipFirstPersist.current = false;
+      return;
+    }
+    try {
+      localStorage.setItem(
+        WATERMARK_LS_KEY,
+        JSON.stringify({
+          watermark: settings.watermark,
+          watermarkPosition: settings.watermarkPosition,
+          watermarkSize: settings.watermarkSize,
+          watermarkOpacity: settings.watermarkOpacity,
+        }),
+      );
+    } catch {
+      /* ignore */
+    }
+  }, [
+    settings.watermark,
+    settings.watermarkPosition,
+    settings.watermarkSize,
+    settings.watermarkOpacity,
+  ]);
 
   function onPreview(e: React.FormEvent) {
     e.preventDefault();
