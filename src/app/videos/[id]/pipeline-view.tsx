@@ -66,10 +66,18 @@ type ClipData = {
   scheduledAt: string | null;
 };
 
+type ClipFinderData = {
+  title: string;
+  lines: string[];
+  minLength: number;
+  maxLength: number;
+  clipCount: number | "auto";
+};
+
 type ApiPayload = {
   video: { status: string };
   job: JobData | null;
-  clipFinderPrompt: string | null;
+  clipFinder: ClipFinderData | null;
   clips: ClipData[];
 };
 
@@ -235,10 +243,10 @@ export function PipelineView({
 
       {data.job?.stage === "manual" &&
         data.job?.status === "awaiting" &&
-        data.clipFinderPrompt && (
+        data.clipFinder && (
           <ManualFinder
             videoId={videoId}
-            prompt={data.clipFinderPrompt}
+            clipFinder={data.clipFinder}
             onLoaded={refresh}
           />
         )}

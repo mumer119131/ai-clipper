@@ -8,28 +8,33 @@ import {
 import type { GenerationSettings } from "@/lib/generation-settings";
 import type { ClipSpec, Segment } from "./types";
 
-/**
- * Build a single self-contained prompt the user pastes into their own AI web
- * chat (ChatGPT, Claude.ai, …). It asks for the final clip list in one shot as
- * strict JSON, so the pasted result parses deterministically — no API cost.
- */
-export function buildClipFinderPrompt(
-  segments: Segment[],
-  video: { title: string },
-  settings: GenerationSettings,
-): string {
-  const { minLength, maxLength, clipCount } = settings;
+/** Default per-part input budget (characters) for the chunked prompt. */
+export const DEFAULT_PART_CHARS = 12_000;
+const MIN_PART_CHARS = 3_000;
+
+export type ClipFinderInput = {
+  title: string;
+  /** Pre-rendered, index-numbered transcript lines (see renderTranscriptLines). */
+  lines: string[];
+  minLength: number;
+  maxLength: number;
+  clipCount: number | "auto";
+};
+
+/** Render segments into the numbered, timestamped lines the prompt references. */
+export function renderTranscriptLines(segments: Segment[]): string[] {
+  return segments.map((s, i) => `[${i}] (${fmtTime(s.start)}) ${s.text}`);
+}
+
+/** The task description (everything except the transcript and the JSON spec). */
+function taskInstructions(input: ClipFinderInput): string {
+  const { title, minLength, maxLength, clipCount } = input;
   const countLine =
     clipCount === "auto"
       ? `Pick every genuinely strong moment (up to 8) — use your judgment on how many this video deserves.`
       : `Pick exactly ${clipCount} — the strongest moments.`;
-
-  const transcript = segments
-    .map((s, i) => `[${i}] (${fmtTime(s.start)}) ${s.text}`)
-    .join("\n");
-
   return [
-    `You are a short-form video editor. Below is the transcript of "${video.title}", with each line numbered [index] and timestamped.`,
+    `You are a short-form video editor working on the transcript of "${title}". Each line is numbered [index] and timestamped.`,
     ``,
     `Find the moments worth clipping into ${minLength}-${maxLength} second vertical clips (funny exchanges, emotional beats, hot takes, surprising facts, great stories, strong advice). ${countLine}`,
     ``,
@@ -39,7 +44,12 @@ export function buildClipFinderPrompt(
     `- Aim for ${minLength}-${maxLength} seconds of talk time; prefer complete thoughts, and lean longer when the moment sustains it.`,
     `- Skip sponsor reads, intros, housekeeping, and low-energy rambling.`,
     `- Avoid near-duplicates; favor variety of category.`,
-    ``,
+  ].join("\n");
+}
+
+/** The strict-JSON output spec the AI must answer with (goes in the last part). */
+function outputSpec(): string {
+  return [
     `Respond with ONLY a JSON object in exactly this shape — no prose, no markdown fences:`,
     `{`,
     `  "clips": [`,
@@ -57,10 +67,105 @@ export function buildClipFinderPrompt(
     `    }`,
     `  ]`,
     `}`,
-    ``,
-    `Transcript:`,
-    transcript,
   ].join("\n");
+}
+
+/**
+ * Build the self-mode prompt(s) the user pastes into their own AI web chat
+ * (ChatGPT, Claude.ai, …), split so each pasted part stays under `maxCharsPerPart`.
+ *
+ * The whole transcript fits in one part → a single self-contained prompt. When it
+ * doesn't, the transcript is split on line boundaries (never mid-line) across N
+ * parts: part 1 carries the task and asks the AI to acknowledge and wait; middle
+ * parts just add more transcript; the final part carries the JSON spec and asks
+ * for the answer. Line [index] numbering stays global so the returned indices
+ * still resolve. Client- and server-safe (no server-only imports).
+ */
+export function buildClipFinderParts(
+  input: ClipFinderInput,
+  maxCharsPerPart: number = DEFAULT_PART_CHARS,
+): string[] {
+  const task = taskInstructions(input);
+  const spec = outputSpec();
+
+  const single = [task, ``, spec, ``, `Transcript:`, ...input.lines].join("\n");
+  const max = Math.max(MIN_PART_CHARS, Math.floor(maxCharsPerPart) || DEFAULT_PART_CHARS);
+  if (single.length <= max) return [single];
+
+  // Reserve room for the largest wrapper a single part might carry, so the
+  // rendered part (wrapper + transcript) still fits the user's budget.
+  const reserve = Math.max(task.length, spec.length) + 300;
+  const budget = Math.max(1_000, max - reserve);
+
+  // Pack lines onto parts, never splitting a line across the boundary.
+  const chunks: string[][] = [];
+  let cur: string[] = [];
+  let len = 0;
+  for (const line of input.lines) {
+    const add = line.length + 1;
+    if (cur.length > 0 && len + add > budget) {
+      chunks.push(cur);
+      cur = [];
+      len = 0;
+    }
+    cur.push(line);
+    len += add;
+  }
+  if (cur.length > 0) chunks.push(cur);
+
+  const n = chunks.length;
+  return chunks.map((chunk, i) => {
+    const part = i + 1;
+    const body = chunk.join("\n");
+    if (i === 0) {
+      return [
+        task,
+        ``,
+        `The transcript is long, so I'm sending it in ${n} parts. This is PART 1 of ${n} — do NOT analyze it yet. Just reply "OK — send the next part" and wait for the rest.`,
+        ``,
+        `Transcript (part 1 of ${n}):`,
+        body,
+      ].join("\n");
+    }
+    if (part < n) {
+      return [
+        `PART ${part} of ${n} of the transcript — still not the end. Do NOT analyze yet; reply "OK — send the next part" and wait.`,
+        ``,
+        `Transcript (part ${part} of ${n}):`,
+        body,
+      ].join("\n");
+    }
+    return [
+      `PART ${n} of ${n} — the FINAL part. You now have the complete transcript from all ${n} parts.`,
+      ``,
+      `Transcript (part ${n} of ${n}):`,
+      body,
+      ``,
+      `Now review the ENTIRE transcript (all ${n} parts together) and find the clips.`,
+      spec,
+    ].join("\n");
+  });
+}
+
+/**
+ * Convenience single-shot prompt (whole transcript in one paste). Kept for
+ * callers that don't chunk.
+ */
+export function buildClipFinderPrompt(
+  segments: Segment[],
+  video: { title: string },
+  settings: GenerationSettings,
+): string {
+  return buildClipFinderParts(
+    {
+      title: video.title,
+      lines: renderTranscriptLines(segments),
+      minLength: settings.minLength,
+      maxLength: settings.maxLength,
+      clipCount: settings.clipCount,
+    },
+    Number.POSITIVE_INFINITY,
+  )[0];
 }
 
 type RawClip = {

@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { excerptFor } from "@/lib/excerpt";
-import { buildClipFinderPrompt } from "@/lib/pipeline/manual";
+import { renderTranscriptLines } from "@/lib/pipeline/manual";
 import { parseSettings } from "@/lib/generation-settings";
 import type { Segment } from "@/lib/pipeline/types";
 
@@ -23,10 +23,19 @@ export async function buildVideoPayload(videoId: string) {
     : [];
   const job = video.jobs[0] ?? null;
 
-  // Only build the (large) self-mode prompt when the job is actually waiting on it
-  const clipFinderPrompt =
+  // Only ship the (large) self-mode transcript when the job is actually waiting
+  // on it. The client splits it into copy-paste parts sized to its AI's input
+  // limit, so we send the raw pieces rather than a single pre-built prompt.
+  const settings = parseSettings(video.settings);
+  const clipFinder =
     job?.stage === "manual" && segments.length > 0
-      ? buildClipFinderPrompt(segments, { title: video.title }, parseSettings(video.settings))
+      ? {
+          title: video.title,
+          lines: renderTranscriptLines(segments),
+          minLength: settings.minLength,
+          maxLength: settings.maxLength,
+          clipCount: settings.clipCount,
+        }
       : null;
 
   return {
@@ -41,7 +50,7 @@ export async function buildVideoPayload(videoId: string) {
       error: job.error,
       logs: JSON.parse(job.logs) as { ts: number; stage: string; message: string }[],
     },
-    clipFinderPrompt,
+    clipFinder,
     clips: video.clips.map((c) => ({
       id: c.id,
       title: c.title,
