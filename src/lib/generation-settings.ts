@@ -1,6 +1,6 @@
 /** Per-video generation options chosen on the generate screen. */
 
-export const CAPTION_TEMPLATES = ["bold", "boxed", "minimal"] as const;
+export const CAPTION_TEMPLATES = ["bold", "boxed", "minimal", "pop", "neon", "gradient"] as const;
 export type CaptionTemplate = (typeof CAPTION_TEMPLATES)[number];
 
 export const CAPTION_SIZES = ["sm", "md", "lg"] as const;

@@ -100,6 +100,85 @@ export const Captions: React.FC<{
       );
     }
 
+    if (template === "pop") {
+      // Hormozi-style: heavy uppercase, the active word gets an accent
+      // highlight block behind it and a springy pop.
+      return (
+        <span
+          key={`${word.start}-${i}`}
+          style={{
+            fontSize,
+            lineHeight: 1.35,
+            fontWeight: 900,
+            textTransform: "uppercase",
+            letterSpacing: "0.01em",
+            color: "#ffffff",
+            background: active ? accent : "transparent",
+            borderRadius: 12,
+            padding: active ? "0 12px" : "0 2px",
+            transform: `scale(${1 + pop * 0.16}) rotate(${active ? -2.5 : 0}deg)`,
+            WebkitTextStroke: `${Math.max(2, fontSize / 26)}px rgba(0,0,0,0.9)`,
+            paintOrder: "stroke fill",
+            textShadow: "0 4px 18px rgba(0,0,0,0.55)",
+          }}
+        >
+          {word.word}
+        </span>
+      );
+    }
+
+    if (template === "neon") {
+      // Glowing neon karaoke: accent-lit words, the active one flares white.
+      const glow = active ? "#ffffff" : accent;
+      return (
+        <span
+          key={`${word.start}-${i}`}
+          style={{
+            fontSize,
+            lineHeight: 1.35,
+            fontWeight: 800,
+            textTransform: "uppercase",
+            letterSpacing: "0.02em",
+            color: active ? "#ffffff" : accent,
+            opacity: active || spoken ? 1 : 0.55,
+            textShadow: `0 0 6px ${glow}, 0 0 16px ${accent}, 0 0 30px ${accent}`,
+            transform: `scale(${1 + pop * 0.1})`,
+          }}
+        >
+          {word.word}
+        </span>
+      );
+    }
+
+    if (template === "gradient") {
+      // Gradient-filled text; active word brightens toward white.
+      return (
+        <span
+          key={`${word.start}-${i}`}
+          style={{
+            fontSize,
+            lineHeight: 1.25,
+            fontWeight: 900,
+            textTransform: "uppercase",
+            letterSpacing: "0.01em",
+            backgroundImage: active
+              ? `linear-gradient(180deg, #ffffff 10%, ${accent} 100%)`
+              : `linear-gradient(180deg, ${accent} 0%, #2563EB 100%)`,
+            WebkitBackgroundClip: "text",
+            backgroundClip: "text",
+            color: "transparent",
+            WebkitTextFillColor: "transparent",
+            opacity: active || spoken ? 1 : 0.5,
+            transform: `scale(${1 + pop * 0.12})`,
+            // text-shadow is invisible on transparent fill; use a drop-shadow filter
+            filter: "drop-shadow(0 3px 10px rgba(0,0,0,0.65))",
+          }}
+        >
+          {word.word}
+        </span>
+      );
+    }
+
     // "bold" — uppercase karaoke with heavy stroke (the default)
     return (
       <span
@@ -156,7 +235,12 @@ export const Captions: React.FC<{
             flexWrap: "wrap",
             justifyContent: "center",
             alignContent: "flex-start",
-            gap: template === "minimal" ? "0 12px" : "0 18px",
+            gap:
+              template === "minimal"
+                ? "0 12px"
+                : template === "pop"
+                  ? "12px 12px" // row gap so highlight blocks don't collide
+                  : "0 18px",
           }}
         >
           {wordEls}

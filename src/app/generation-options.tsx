@@ -27,6 +27,9 @@ const TEMPLATES: { id: CaptionTemplate; name: string; description: string }[] = 
   { id: "bold", name: "Bold", description: "Uppercase karaoke, heavy outline" },
   { id: "boxed", name: "Boxed", description: "Words on a dark panel, accent highlight" },
   { id: "minimal", name: "Minimal", description: "Clean, subtle, no shouting" },
+  { id: "pop", name: "Pop", description: "Active word highlighted, big & punchy" },
+  { id: "neon", name: "Neon", description: "Glowing letters, high energy" },
+  { id: "gradient", name: "Gradient", description: "Gradient-filled bold text" },
 ];
 
 const SIZES: { id: CaptionSize; label: string }[] = [
@@ -64,6 +67,36 @@ function TemplatePreview({ template }: { template: CaptionTemplate }) {
       <div className={base} aria-hidden>
         <span className="rounded bg-black/70 px-1.5 py-0.5 text-[12px] font-bold leading-none text-white">
           this <span className="rounded bg-primary px-1 text-white">changes</span> all
+        </span>
+      </div>
+    );
+  }
+  if (template === "pop") {
+    return (
+      <div className={base} aria-hidden>
+        <span className="text-[13px] font-black uppercase leading-none text-white [-webkit-text-stroke:0.6px_rgba(0,0,0,0.9)]">
+          THIS <span className="rounded bg-primary px-1 text-white">CHANGES</span> ALL
+        </span>
+      </div>
+    );
+  }
+  if (template === "neon") {
+    return (
+      <div className={base} aria-hidden>
+        <span
+          className="text-[13px] font-extrabold uppercase leading-none text-primary"
+          style={{ textShadow: "0 0 5px currentColor, 0 0 11px currentColor" }}
+        >
+          THIS <span className="text-white">CHANGES</span> ALL
+        </span>
+      </div>
+    );
+  }
+  if (template === "gradient") {
+    return (
+      <div className={base} aria-hidden>
+        <span className="bg-gradient-to-b from-primary to-blue-600 bg-clip-text text-[13px] font-black uppercase leading-none text-transparent drop-shadow">
+          THIS CHANGES ALL
         </span>
       </div>
     );

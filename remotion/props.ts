@@ -1,7 +1,7 @@
 /** One caption word, timestamps in seconds relative to the clip start. */
 export type CaptionWord = { start: number; end: number; word: string };
 
-export type CaptionTemplate = "bold" | "boxed" | "minimal";
+export type CaptionTemplate = "bold" | "boxed" | "minimal" | "pop" | "neon" | "gradient";
 export type CaptionSize = "sm" | "md" | "lg";
 
 /** Face-aware pan track: normalized horizontal focus (0..1) over clip time. */
