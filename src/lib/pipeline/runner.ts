@@ -9,7 +9,7 @@ import { mixMusicInPlace, resolveMusicTrack } from "./music";
 import { renderClip, renderedFilePath } from "./render";
 import { detectFaceTrack } from "./faces";
 import { detectClipEffects, listEffects, mixEffectsInPlace, type EffectPlacement } from "./effects";
-import { parseSettings } from "@/lib/generation-settings";
+import { effectiveClipSettings, parseSettings } from "@/lib/generation-settings";
 import type { Segment } from "./types";
 
 // The renderer fetches raw clips over HTTP — always hit the app locally inside
@@ -196,11 +196,27 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
     const clip = needRender[i];
     const outPath = renderedFilePath(video.id, clip.id);
     const words = clipWords(segments, clip.start, clip.end);
+    // Per-clip style overrides (edited from the clip card) win over the video's.
+    const cs = effectiveClipSettings(settings, clip.settings);
     await update(
       jobId,
       { progress: i / needRender.length },
       `Rendering clip ${i + 1}/${needRender.length}: "${clip.title}"`,
     );
+
+    // If this clip renders in face mode but has no pan track yet (e.g. it was
+    // switched to face after download), detect one now from the raw segment.
+    if (cs.cropMode === "face" && !clip.cropTrack && clip.rawPath) {
+      const track = await detectFaceTrack(clip.rawPath);
+      if (track) {
+        clip.cropTrack = JSON.stringify({
+          width: track.width,
+          height: track.height,
+          track: track.track,
+        });
+        await db.clip.update({ where: { id: clip.id }, data: { cropTrack: clip.cropTrack } });
+      }
+    }
 
     // Decide sound-effect placements (reuse stored ones on a re-render)
     let placements: EffectPlacement[] = [];
@@ -228,15 +244,15 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
       durationSec: clip.end - clip.start,
       hook: clip.hook,
       words,
-      template: settings.template,
-      captionSize: settings.captionSize,
+      template: cs.template,
+      captionSize: cs.captionSize,
       cropTrack: clip.cropTrack ? JSON.parse(clip.cropTrack) : null,
-      cropMode: settings.cropMode,
+      cropMode: cs.cropMode,
       concurrency: settings.renderConcurrency,
-      watermark: settings.watermark,
-      watermarkPosition: settings.watermarkPosition,
-      watermarkSize: settings.watermarkSize,
-      watermarkOpacity: settings.watermarkOpacity,
+      watermark: cs.watermark,
+      watermarkPosition: cs.watermarkPosition,
+      watermarkSize: cs.watermarkSize,
+      watermarkOpacity: cs.watermarkOpacity,
       outPath,
       onProgress: (p) => void update(jobId, { progress: (i + p) / needRender.length }),
     });

@@ -148,3 +148,50 @@ export function parseSettings(json: string | null | undefined): GenerationSettin
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
+
+/**
+ * The render-time visual style — the subset a clip can override individually
+ * (edit one rendered clip without touching the rest of the video).
+ */
+export type RenderStyle = Pick<
+  GenerationSettings,
+  | "template"
+  | "captionSize"
+  | "cropMode"
+  | "watermark"
+  | "watermarkPosition"
+  | "watermarkSize"
+  | "watermarkOpacity"
+>;
+
+export function pickRenderStyle(s: GenerationSettings): RenderStyle {
+  return {
+    template: s.template,
+    captionSize: s.captionSize,
+    cropMode: s.cropMode,
+    watermark: s.watermark,
+    watermarkPosition: s.watermarkPosition,
+    watermarkSize: s.watermarkSize,
+    watermarkOpacity: s.watermarkOpacity,
+  };
+}
+
+/**
+ * Resolve the settings a specific clip renders with: the video's settings, with
+ * any per-clip style override merged on top and re-validated. `overrideJson` is
+ * the clip's stored RenderStyle (or null to just use the video's).
+ */
+export function effectiveClipSettings(
+  base: GenerationSettings,
+  overrideJson: string | null | undefined,
+): GenerationSettings {
+  if (!overrideJson) return base;
+  let override: Partial<RenderStyle>;
+  try {
+    override = JSON.parse(overrideJson);
+  } catch {
+    return base;
+  }
+  // Re-run through parseSettings so the merged result is clamped/whitelisted.
+  return parseSettings(JSON.stringify({ ...base, ...override }));
+}

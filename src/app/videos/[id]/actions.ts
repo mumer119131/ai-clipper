@@ -3,6 +3,12 @@
 import { rm } from "fs/promises";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
+import {
+  effectiveClipSettings,
+  parseSettings,
+  pickRenderStyle,
+  type RenderStyle,
+} from "@/lib/generation-settings";
 
 export async function retryJob(videoId: string): Promise<void> {
   const job = await db.job.findFirst({ where: { videoId }, orderBy: { createdAt: "desc" } });
@@ -103,17 +109,35 @@ export async function renderApprovedClips(videoId: string): Promise<{ ok: boolea
   return { ok: true, message: `Rendering ${approved} clip(s)…` };
 }
 
-/** Re-render one finished clip (e.g. after the template/settings changed). */
-export async function rerenderClip(clipId: string): Promise<{ ok: boolean; message: string }> {
-  const clip = await db.clip.findUnique({ where: { id: clipId } });
+/**
+ * Re-render one finished clip. With `override`, first save a validated per-clip
+ * style override (caption/crop/watermark) so only this clip changes; without it,
+ * a plain re-render that also lets sound effects be re-decided.
+ */
+export async function rerenderClip(
+  clipId: string,
+  override?: RenderStyle,
+): Promise<{ ok: boolean; message: string }> {
+  const clip = await db.clip.findUnique({ where: { id: clipId }, include: { video: true } });
   if (!clip) return { ok: false, message: "Clip not found." };
 
-  // Keep the raw footage; clear the rendered file (and effect placements, so
-  // they're re-decided) so the finalize pass redoes it
-  await db.clip.update({
-    where: { id: clipId },
-    data: { filePath: clip.rawPath, effects: null, status: "approved" },
-  });
+  // Keep the raw footage; point filePath back at it so finalize re-renders this
+  // clip (already-rendered clips keep their /renders/ path and are skipped).
+  const data: { filePath: string | null; status: string; settings?: string; effects?: null } = {
+    filePath: clip.rawPath,
+    status: "approved",
+  };
+  if (override) {
+    // Sanitize the override by merging it onto the video's settings and
+    // re-extracting the clean, clamped style subset. Preserve sound effects.
+    const base = parseSettings(clip.video.settings);
+    const merged = effectiveClipSettings(base, JSON.stringify(override));
+    data.settings = JSON.stringify(pickRenderStyle(merged));
+  } else {
+    data.effects = null; // plain re-render: re-decide sound effects
+  }
+
+  await db.clip.update({ where: { id: clipId }, data });
   return renderApprovedClips(clip.videoId);
 }
 

@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { excerptFor } from "@/lib/excerpt";
 import { isRenderedPath } from "@/lib/pipeline/download";
 import { renderTranscriptLines } from "@/lib/pipeline/manual";
-import { parseSettings } from "@/lib/generation-settings";
+import { effectiveClipSettings, parseSettings, pickRenderStyle } from "@/lib/generation-settings";
 import type { Segment } from "@/lib/pipeline/types";
 
 export type VideoPayload = Awaited<ReturnType<typeof buildVideoPayload>>;
@@ -68,6 +68,8 @@ export async function buildVideoPayload(videoId: string) {
       excerpt: excerptFor(segments, c.start, c.end),
       youtubeUrl: c.youtubeUrl,
       scheduledAt: c.scheduledAt ? c.scheduledAt.toISOString() : null,
+      // Effective visual style for this clip (video settings + any clip override)
+      renderStyle: pickRenderStyle(effectiveClipSettings(settings, c.settings)),
     })),
   };
 }

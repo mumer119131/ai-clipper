@@ -17,6 +17,7 @@ import {
   RotateCcw,
   MonitorPlay,
   ExternalLink,
+  SlidersHorizontal,
   Sparkles,
   Wand2,
 } from "lucide-react";
@@ -26,7 +27,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { rerenderClip, retryJob } from "./actions";
 import { ReviewPanel } from "./review-panel";
 import { PublishDialog } from "./publish-dialog";
+import { ClipEditDialog } from "./clip-edit-dialog";
 import { ManualFinder } from "./manual-finder";
+import type { RenderStyle } from "@/lib/generation-settings";
 import { formatPkt } from "@/lib/schedule";
 import { toast } from "sonner";
 
@@ -64,6 +67,7 @@ type ClipData = {
   excerpt: string;
   youtubeUrl: string | null;
   scheduledAt: string | null;
+  renderStyle: RenderStyle;
 };
 
 type ClipFinderData = {
@@ -107,6 +111,7 @@ export function PipelineView({
   const [data, setData] = useState<ApiPayload>(initial);
   const [retrying, startRetry] = useTransition();
   const [publishClip, setPublishClip] = useState<ClipData | null>(null);
+  const [editClip, setEditClip] = useState<ClipData | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const active = data.job?.status === "queued" || data.job?.status === "running";
@@ -311,21 +316,32 @@ export function PipelineView({
                         Download{clip.vertical ? "" : " (raw cut)"}
                       </a>
                       {clip.vertical && !jobBusy && (
-                        <button
-                          type="button"
-                          title="Re-render this clip"
-                          onClick={() => {
-                            void rerenderClip(clip.id).then((result) => {
-                              if (result.ok) toast.success(result.message);
-                              else toast.error(result.message);
-                              void refresh();
-                            });
-                          }}
-                          className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                          <RefreshCw className="size-4" aria-hidden />
-                          <span className="sr-only">Re-render</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            title="Edit this clip's caption / crop / watermark & re-render"
+                            onClick={() => setEditClip(clip)}
+                            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          >
+                            <SlidersHorizontal className="size-4" aria-hidden />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            title="Re-render this clip"
+                            onClick={() => {
+                              void rerenderClip(clip.id).then((result) => {
+                                if (result.ok) toast.success(result.message);
+                                else toast.error(result.message);
+                                void refresh();
+                              });
+                            }}
+                            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          >
+                            <RefreshCw className="size-4" aria-hidden />
+                            <span className="sr-only">Re-render</span>
+                          </button>
+                        </>
                       )}
                     </div>
                   )}
@@ -377,6 +393,17 @@ export function PipelineView({
           open={Boolean(publishClip)}
           onOpenChange={(o) => !o && setPublishClip(null)}
           onPublished={refresh}
+        />
+      )}
+
+      {editClip && (
+        <ClipEditDialog
+          clipId={editClip.id}
+          clipTitle={editClip.title}
+          initial={editClip.renderStyle}
+          open={Boolean(editClip)}
+          onOpenChange={(o) => !o && setEditClip(null)}
+          onDone={refresh}
         />
       )}
     </>
