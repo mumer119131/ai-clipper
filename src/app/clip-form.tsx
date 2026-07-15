@@ -13,7 +13,7 @@ import { GenerationOptions } from "./generation-options";
 import { DEFAULT_SETTINGS, type GenerationSettings } from "@/lib/generation-settings";
 import type { VideoMetadata } from "@/lib/ytdlp";
 
-const WATERMARK_LS_KEY = "aiClipperWatermark";
+const PREFS_LS_KEY = "aiClipperWatermark";
 
 function formatDuration(totalSeconds: number): string {
   const h = Math.floor(totalSeconds / 3600);
@@ -28,10 +28,12 @@ export function ClipForm({
   hasProvider,
   musicTracks,
   hasEffects,
+  cpuThreads,
 }: {
   hasProvider: boolean;
   musicTracks: string[];
   hasEffects: boolean;
+  cpuThreads: number;
 }) {
   const [url, setUrl] = useState("");
   const [metadata, setMetadata] = useState<VideoMetadata | null>(null);
@@ -39,21 +41,24 @@ export function ClipForm({
   const [loading, startLoading] = useTransition();
   const [starting, startStarting] = useTransition();
 
-  // The watermark (channel handle) is the same every time, so remember it across
-  // sessions. Loaded in an effect (not the initializer) to avoid hydration drift.
+  // Watermark (channel handle) and render intensity are machine/brand prefs that
+  // stay the same every time — remember them across sessions. Loaded in an effect
+  // (not the initializer) to avoid hydration drift.
   const skipFirstPersist = useRef(true);
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(WATERMARK_LS_KEY);
+      const saved = localStorage.getItem(PREFS_LS_KEY);
       if (saved) {
-        const wm = JSON.parse(saved) as Partial<GenerationSettings>;
+        const p = JSON.parse(saved) as Partial<GenerationSettings>;
         setSettings((s) => ({
           ...s,
-          watermark: typeof wm.watermark === "string" ? wm.watermark : s.watermark,
-          watermarkPosition: wm.watermarkPosition ?? s.watermarkPosition,
-          watermarkSize: wm.watermarkSize ?? s.watermarkSize,
+          watermark: typeof p.watermark === "string" ? p.watermark : s.watermark,
+          watermarkPosition: p.watermarkPosition ?? s.watermarkPosition,
+          watermarkSize: p.watermarkSize ?? s.watermarkSize,
           watermarkOpacity:
-            typeof wm.watermarkOpacity === "number" ? wm.watermarkOpacity : s.watermarkOpacity,
+            typeof p.watermarkOpacity === "number" ? p.watermarkOpacity : s.watermarkOpacity,
+          renderConcurrency:
+            typeof p.renderConcurrency === "number" ? p.renderConcurrency : s.renderConcurrency,
         }));
       }
     } catch {
@@ -67,12 +72,13 @@ export function ClipForm({
     }
     try {
       localStorage.setItem(
-        WATERMARK_LS_KEY,
+        PREFS_LS_KEY,
         JSON.stringify({
           watermark: settings.watermark,
           watermarkPosition: settings.watermarkPosition,
           watermarkSize: settings.watermarkSize,
           watermarkOpacity: settings.watermarkOpacity,
+          renderConcurrency: settings.renderConcurrency,
         }),
       );
     } catch {
@@ -83,6 +89,7 @@ export function ClipForm({
     settings.watermarkPosition,
     settings.watermarkSize,
     settings.watermarkOpacity,
+    settings.renderConcurrency,
   ]);
 
   function onPreview(e: React.FormEvent) {
@@ -189,7 +196,7 @@ export function ClipForm({
 
       {metadata && (
         <>
-          <GenerationOptions value={settings} onChange={setSettings} musicTracks={musicTracks} hasEffects={hasEffects} />
+          <GenerationOptions value={settings} onChange={setSettings} musicTracks={musicTracks} hasEffects={hasEffects} cpuThreads={cpuThreads} />
           <div>
             <Button
               size="lg"

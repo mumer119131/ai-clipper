@@ -1,3 +1,4 @@
+import os from "os";
 import { db } from "@/lib/db";
 import { ClipForm } from "./clip-form";
 import { listMusicTracks } from "@/lib/pipeline/music";
@@ -46,7 +47,12 @@ export default async function HomePage() {
         </p>
       </div>
 
-      <ClipForm hasProvider={providerCount > 0} musicTracks={musicTracks} hasEffects={effects.length > 0} />
+      <ClipForm
+        hasProvider={providerCount > 0}
+        musicTracks={musicTracks}
+        hasEffects={effects.length > 0}
+        cpuThreads={os.cpus().length || 4}
+      />
 
       <div className="mt-14 grid gap-4 sm:grid-cols-3">
         {steps.map(({ icon: Icon, title, text }) => (

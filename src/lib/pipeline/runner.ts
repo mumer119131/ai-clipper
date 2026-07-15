@@ -232,6 +232,7 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
       captionSize: settings.captionSize,
       cropTrack: clip.cropTrack ? JSON.parse(clip.cropTrack) : null,
       cropMode: settings.cropMode,
+      concurrency: settings.renderConcurrency,
       watermark: settings.watermark,
       watermarkPosition: settings.watermarkPosition,
       watermarkSize: settings.watermarkSize,

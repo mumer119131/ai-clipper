@@ -16,6 +16,7 @@ import {
   LENGTH_BOUNDS,
   WATERMARK_MAX_LEN,
   WATERMARK_OPACITY_BOUNDS,
+  autoRenderConcurrency,
   type CaptionSize,
   type CaptionTemplate,
   type CropMode,
@@ -122,13 +123,22 @@ export function GenerationOptions({
   onChange,
   musicTracks,
   hasEffects,
+  cpuThreads,
 }: {
   value: GenerationSettings;
   onChange: (next: GenerationSettings) => void;
   musicTracks: string[];
   hasEffects: boolean;
+  cpuThreads: number;
 }) {
   const auto = value.clipCount === "auto";
+
+  // Render intensity: 0 = auto (machine-based). Show the effective worker count.
+  const autoWorkers = autoRenderConcurrency(cpuThreads);
+  const concurrencyIsAuto = value.renderConcurrency < 1;
+  const effectiveWorkers = concurrencyIsAuto
+    ? autoWorkers
+    : Math.min(value.renderConcurrency, cpuThreads);
 
   return (
     <div className="flex flex-col gap-6 rounded-xl border border-border bg-card/60 p-5 shadow-soft">
@@ -320,6 +330,41 @@ export function GenerationOptions({
             : value.cropMode === "face"
               ? "Pans the vertical frame to keep the speaker centered (needs face detection)."
               : "Center-crops the sides to fill the vertical frame."}
+        </p>
+      </div>
+
+      {/* Render intensity (CPU) */}
+      <div className="grid gap-3">
+        <div className="flex items-center justify-between">
+          <Label className="font-medium">Render intensity</Label>
+          <span className="text-sm tabular-nums text-muted-foreground">
+            {effectiveWorkers} / {cpuThreads} threads{concurrencyIsAuto ? " · auto" : ""}
+          </span>
+        </div>
+        <Slider
+          min={1}
+          max={Math.max(1, cpuThreads)}
+          step={1}
+          value={[effectiveWorkers]}
+          onValueChange={(vals) =>
+            onChange({ ...value, renderConcurrency: sliderValues(vals)[0] })
+          }
+          aria-label="Render intensity (parallel CPU workers)"
+        />
+        <p className="text-xs text-muted-foreground">
+          Parallel CPU workers per render — fewer runs cooler &amp; slower (clips already render
+          one at a time).{" "}
+          {concurrencyIsAuto ? (
+            <>Auto uses {autoWorkers} to keep the machine cool.</>
+          ) : (
+            <button
+              type="button"
+              className="underline hover:text-foreground"
+              onClick={() => onChange({ ...value, renderConcurrency: 0 })}
+            >
+              Reset to auto
+            </button>
+          )}
         </p>
       </div>
 

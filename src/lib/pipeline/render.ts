@@ -5,6 +5,7 @@ import { bundle } from "@remotion/bundler";
 import { ensureBrowser, renderMedia, selectComposition } from "@remotion/renderer";
 import type { X264Preset } from "@remotion/renderer";
 import { STORAGE_DIR } from "./download";
+import { autoRenderConcurrency } from "@/lib/generation-settings";
 import type { Word } from "./types";
 
 let bundled: Promise<string> | null = null;
@@ -17,16 +18,22 @@ let bundled: Promise<string> | null = null;
 // the OS media engine encode when it can (VideoToolbox on macOS → far less heat).
 // All overridable via env for beefier or more frugal machines.
 //
-// RENDER_CONCURRENCY defaults conservatively to ~a quarter of the CPU threads
-// (1–4). Clips still render one at a time; this only bounds parallelism *within*
-// a render. Set RENDER_CONCURRENCY=1 for the coolest, slowest renders, or raise
-// it to trade heat for speed.
-const RENDER_CONCURRENCY = (() => {
+// Concurrency (parallel frame workers per render) is resolved per render:
+//   env RENDER_CONCURRENCY (deploy override) → the generate-screen slider →
+//   the gentle machine-based auto default. Clips still render one at a time;
+//   this only bounds parallelism *within* a render.
+const RENDER_CONCURRENCY_ENV = (() => {
   const env = Number(process.env.RENDER_CONCURRENCY);
-  if (Number.isFinite(env) && env >= 1) return Math.floor(env);
-  const threads = os.cpus().length || 4;
-  return Math.max(1, Math.min(4, Math.floor(threads / 4)));
+  return Number.isFinite(env) && env >= 1 ? Math.floor(env) : null;
 })();
+const AUTO_CONCURRENCY = autoRenderConcurrency(os.cpus().length);
+
+function resolveConcurrency(setting?: number): { value: number; source: string } {
+  if (RENDER_CONCURRENCY_ENV != null)
+    return { value: RENDER_CONCURRENCY_ENV, source: "env RENDER_CONCURRENCY" };
+  if (setting && setting >= 1) return { value: Math.floor(setting), source: "generate settings" };
+  return { value: AUTO_CONCURRENCY, source: "auto" };
+}
 
 const RENDER_X264_PRESET = (process.env.RENDER_X264_PRESET as X264Preset) || "faster";
 
@@ -61,7 +68,7 @@ const PLATFORM_GPU_ENCODER =
 
 let configLogged = false;
 /** Print the effective render settings once, so it's clear GPU vs CPU is used. */
-function logRenderConfigOnce(): void {
+function logRenderConfigOnce(concurrency: number, concurrencySource: string): void {
   if (configLogged) return;
   configLogged = true;
 
@@ -77,8 +84,8 @@ function logRenderConfigOnce(): void {
   }
 
   console.log(
-    `[render] concurrency=${RENDER_CONCURRENCY} · x264Preset=${RENDER_X264_PRESET} · ` +
-      `compositing gl=${RENDER_GL ?? "default"}`,
+    `[render] concurrency=${concurrency} (${concurrencySource}) · ` +
+      `x264Preset=${RENDER_X264_PRESET} · compositing gl=${RENDER_GL ?? "default"}`,
   );
   console.log(`[render] encode: ${encode}`);
 }
@@ -100,6 +107,8 @@ export async function renderClip(opts: {
   watermarkPosition: string;
   watermarkSize: string;
   watermarkOpacity: number;
+  /** Parallel frame workers; 0/undefined = machine-based auto (unless env set). */
+  concurrency?: number;
   outPath: string;
   onProgress?: (progress: number) => void;
 }): Promise<void> {
@@ -120,7 +129,8 @@ export async function renderClip(opts: {
     onProgress,
   } = opts;
 
-  logRenderConfigOnce();
+  const { value: concurrency, source: concurrencySource } = resolveConcurrency(opts.concurrency);
+  logRenderConfigOnce(concurrency, concurrencySource);
   await ensureBrowser();
   const serveUrl = await getServeUrl();
 
@@ -152,7 +162,7 @@ export async function renderClip(opts: {
     codec: "h264",
     outputLocation: outPath,
     inputProps,
-    concurrency: RENDER_CONCURRENCY,
+    concurrency,
     x264Preset: RENDER_X264_PRESET,
     hardwareAcceleration: RENDER_HW_ACCEL,
     chromiumOptions,

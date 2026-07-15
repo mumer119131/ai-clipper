@@ -36,6 +36,8 @@ export type GenerationSettings = {
   captionSize: CaptionSize;
   /** How the wide source is fit into the vertical frame. */
   cropMode: CropMode;
+  /** Parallel frame workers per render. 0 = auto (machine-based, gentle). */
+  renderConcurrency: number;
   /** Background music: "none", "random", or a track filename from storage/music/. */
   music: string;
   /** Let the AI place meme sound effects at moments within each clip. */
@@ -57,6 +59,7 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
   template: "bold",
   captionSize: "md",
   cropMode: "face",
+  renderConcurrency: 0,
   music: "none",
   soundEffects: true,
   clipFinder: "api",
@@ -68,6 +71,16 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
 
 export const LENGTH_BOUNDS = { min: 15, max: 180 } as const;
 export const COUNT_BOUNDS = { min: 1, max: 10 } as const;
+export const RENDER_CONCURRENCY_MAX = 64;
+
+/**
+ * Gentle default number of parallel frame workers for a machine with `threads`
+ * CPU threads — ~a quarter of them (1–4), so a render never pins the whole CPU.
+ * Shared by the renderer and the UI slider so they agree on "Auto".
+ */
+export function autoRenderConcurrency(threads: number): number {
+  return Math.max(1, Math.min(4, Math.floor((threads || 4) / 4)));
+}
 
 /** Parse settings JSON from the DB, tolerating missing/legacy fields. */
 export function parseSettings(json: string | null | undefined): GenerationSettings {
@@ -98,6 +111,9 @@ export function parseSettings(json: string | null | undefined): GenerationSettin
             ? "face"
             : "fill"
           : DEFAULT_SETTINGS.cropMode,
+      renderConcurrency: Number.isFinite(Number(raw.renderConcurrency))
+        ? clamp(Math.round(Number(raw.renderConcurrency)), 0, RENDER_CONCURRENCY_MAX)
+        : DEFAULT_SETTINGS.renderConcurrency,
       // basename-guard any specific filename; sentinels pass through
       music:
         typeof raw.music === "string" && raw.music
