@@ -2,13 +2,24 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Check, CheckCheck, Clapperboard, Loader2, Scissors, X } from "lucide-react";
+import { Check, CheckCheck, Clapperboard, Loader2, Scissors, TriangleAlert, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { approveAllClips, renderApprovedClips, setClipApproval } from "./actions";
 import { TrimDialog } from "./trim-dialog";
+
+// Above this many clips, warn that finalize will hammer the CPU for a while.
+const HEAVY_RENDER_COUNT = 10;
 
 export type ReviewClip = {
   id: string;
@@ -48,8 +59,12 @@ export function ReviewPanel({
 }) {
   const [pending, startTransition] = useTransition();
   const [trimClip, setTrimClip] = useState<ReviewClip | null>(null);
+  const [confirmRender, setConfirmRender] = useState(false);
 
-  const approved = clips.filter((c) => c.status === "approved").length;
+  const approvedClips = clips.filter((c) => c.status === "approved");
+  const approved = approvedClips.length;
+  const approvedSeconds = approvedClips.reduce((sum, c) => sum + (c.end - c.start), 0);
+  const heavy = approved >= HEAVY_RENDER_COUNT;
 
   function toggle(clip: ReviewClip, approve: boolean) {
     startTransition(async () => {
@@ -66,6 +81,7 @@ export function ReviewPanel({
   }
 
   function onRender() {
+    setConfirmRender(false);
     startTransition(async () => {
       const result = await renderApprovedClips(videoId);
       if (result.ok) toast.success(result.message);
@@ -86,7 +102,11 @@ export function ReviewPanel({
             <CheckCheck className="size-4" aria-hidden />
             Approve all
           </Button>
-          <Button size="sm" onClick={onRender} disabled={pending || approved === 0}>
+          <Button
+            size="sm"
+            onClick={() => setConfirmRender(true)}
+            disabled={pending || approved === 0}
+          >
             {pending ? (
               <Loader2 className="size-4 animate-spin" aria-hidden />
             ) : (
@@ -187,6 +207,43 @@ export function ReviewPanel({
           onSaved={onChanged}
         />
       )}
+
+      <Dialog open={confirmRender} onOpenChange={setConfirmRender}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Clapperboard className="size-5 text-primary" aria-hidden />
+              Render {approved} clip{approved === 1 ? "" : "s"}?
+            </DialogTitle>
+            <DialogDescription>
+              This downloads the source segments and renders {approved} vertical clip
+              {approved === 1 ? "" : "s"} (~{Math.round(approvedSeconds / 60)} min of footage).
+              Rendering runs one clip at a time and is CPU-intensive.
+            </DialogDescription>
+          </DialogHeader>
+
+          {heavy && (
+            <div className="flex items-start gap-2.5 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+              <p className="text-muted-foreground">
+                That&apos;s a lot of clips — expect your machine to run hard and warm for a while.
+                You can reject some first, or lower <span className="font-medium">RENDER_CONCURRENCY</span>{" "}
+                to keep it cooler.
+              </p>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirmRender(false)}>
+              Cancel
+            </Button>
+            <Button onClick={onRender}>
+              <Clapperboard className="size-4" aria-hidden />
+              Render {approved}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
