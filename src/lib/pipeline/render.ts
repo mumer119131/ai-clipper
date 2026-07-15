@@ -24,10 +24,19 @@ const RENDER_CONCURRENCY = (() => {
 
 const RENDER_X264_PRESET = (process.env.RENDER_X264_PRESET as X264Preset) || "faster";
 
-// "disable" | "if-possible" | "required" — "if-possible" uses hardware encoding
-// where available and silently falls back to software otherwise.
+// "disable" | "if-possible" | "required" — "if-possible" uses the GPU encoder
+// where available (h264_videotoolbox on macOS, h264_nvenc on NVIDIA) and falls
+// back to software otherwise. Set "required" to force it and fail loudly if no
+// GPU encoder exists (useful to confirm the GPU is actually being used).
 const RENDER_HW_ACCEL =
   (process.env.RENDER_HW_ACCEL as "disable" | "if-possible" | "required") || "if-possible";
+
+// GPU backend for the frame-compositing step (headless Chrome). Left unset by
+// default (Remotion picks a safe software backend that works everywhere). On a
+// machine with a real GPU, set RENDER_GL=angle to composite on the GPU. Only
+// helps somewhat — DOM/CSS frames still rasterize largely on the CPU.
+type GlRenderer = "swangle" | "angle" | "egl" | "swiftshader" | "vulkan" | "angle-egl";
+const RENDER_GL = (process.env.RENDER_GL as GlRenderer) || undefined;
 
 /** Bundle the Remotion project once per process and reuse across renders. */
 function getServeUrl(): Promise<string> {
@@ -67,7 +76,8 @@ export async function renderClip(opts: {
     cropTrack,
   };
 
-  const composition = await selectComposition({ serveUrl, id: "Clip", inputProps });
+  const chromiumOptions = RENDER_GL ? { gl: RENDER_GL } : undefined;
+  const composition = await selectComposition({ serveUrl, id: "Clip", inputProps, chromiumOptions });
   await mkdir(path.dirname(outPath), { recursive: true });
 
   let lastReported = -1;
@@ -80,6 +90,7 @@ export async function renderClip(opts: {
     concurrency: RENDER_CONCURRENCY,
     x264Preset: RENDER_X264_PRESET,
     hardwareAcceleration: RENDER_HW_ACCEL,
+    chromiumOptions,
     onProgress: ({ progress }) => {
       const pct = Math.floor(progress * 20) / 20; // report in 5% steps
       if (pct > lastReported) {
