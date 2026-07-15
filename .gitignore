@@ -54,3 +54,7 @@ storage/
 
 # downloaded ffmpeg/yt-dlp binaries (Windows setup)
 /bin
+
+# stray database copies (never commit — may hold encrypted tokens)
+pc_db_file/
+*.db
