@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { defaultProvider, modelFor } from "@/lib/ai/providers";
 import { fetchYoutubeTranscript } from "./transcript";
 import { findHighlights } from "./highlights";
-import { clipFilePath, downloadSegment } from "./download";
+import { clipFilePath, downloadSegment, isRenderedPath } from "./download";
 import { clipWords } from "./captions";
 import { mixMusicInPlace, resolveMusicTrack } from "./music";
 import { renderClip, renderedFilePath } from "./render";
@@ -177,7 +177,7 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
   }
 
   // ---- Render ----
-  const needRender = clips.filter((c) => !c.filePath?.includes("/renders/"));
+  const needRender = clips.filter((c) => !isRenderedPath(c.filePath));
   await update(
     jobId,
     { stage: "render", progress: 0 },

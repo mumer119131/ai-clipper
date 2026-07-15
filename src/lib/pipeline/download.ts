@@ -11,6 +11,15 @@ export function clipFilePath(videoId: string, clipId: string): string {
   return path.join(STORAGE_DIR, "videos", videoId, "clips", `${clipId}.mp4`);
 }
 
+/**
+ * True if a stored path points at a finished vertical render (i.e. lives in a
+ * `renders/` dir). Matches either separator so it works on Windows, where paths
+ * are stored with backslashes (M:\…\renders\…mp4).
+ */
+export function isRenderedPath(p: string | null | undefined): boolean {
+  return p != null && /[\\/]renders[\\/]/.test(p);
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // YouTube's CDN intermittently returns 403 on segment downloads (expiring /

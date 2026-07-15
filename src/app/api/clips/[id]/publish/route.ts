@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { isRenderedPath } from "@/lib/pipeline/download";
 import { getConnectedAccount, uploadClip } from "@/lib/youtube";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         if (!account) throw new Error("Connect a YouTube channel in Settings first.");
 
         const clip = await db.clip.findUnique({ where: { id } });
-        if (!clip?.filePath || !clip.filePath.includes("/renders/")) {
+        if (!clip?.filePath || !isRenderedPath(clip.filePath)) {
           throw new Error("Only rendered clips can be published.");
         }
         if (clip.youtubeId) throw new Error("This clip is already published or scheduled.");

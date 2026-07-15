@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { excerptFor } from "@/lib/excerpt";
+import { isRenderedPath } from "@/lib/pipeline/download";
 import { renderTranscriptLines } from "@/lib/pipeline/manual";
 import { parseSettings } from "@/lib/generation-settings";
 import type { Segment } from "@/lib/pipeline/types";
@@ -63,7 +64,7 @@ export async function buildVideoPayload(videoId: string) {
       end: c.end,
       status: c.status,
       hasFile: Boolean(c.filePath),
-      vertical: Boolean(c.filePath?.includes("/renders/")),
+      vertical: isRenderedPath(c.filePath),
       excerpt: excerptFor(segments, c.start, c.end),
       youtubeUrl: c.youtubeUrl,
       scheduledAt: c.scheduledAt ? c.scheduledAt.toISOString() : null,
