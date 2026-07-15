@@ -31,7 +31,7 @@ function taskInstructions(input: ClipFinderInput): string {
   const { title, minLength, maxLength, clipCount } = input;
   const countLine =
     clipCount === "auto"
-      ? `Pick every genuinely strong moment (up to 8) — use your judgment on how many this video deserves.`
+      ? `Pick every genuinely strong moment — scale the count to the video's length, since a longer video naturally yields more clips. Use your judgment; never force weak or repetitive moments just to hit a number.`
       : `Pick exactly ${clipCount} — the strongest moments.`;
   return [
     `You are a short-form video editor working on the transcript of "${title}". Each line is numbered [index] and timestamped.`,

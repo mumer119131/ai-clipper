@@ -215,7 +215,7 @@ export function GenerationOptions({
         )}
         {auto && (
           <p className="text-xs text-muted-foreground">
-            The AI picks every genuinely strong moment, up to 8 clips.
+            The AI picks every genuinely strong moment — more from longer videos.
           </p>
         )}
       </div>

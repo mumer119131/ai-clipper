@@ -24,7 +24,7 @@ export type GenerationSettings = {
   /** Desired clip length window in seconds. */
   minLength: number;
   maxLength: number;
-  /** Fixed number of clips, or "auto" to let the AI decide (up to 8). */
+  /** Fixed number of clips, or "auto" to let the AI decide (scales with length). */
   clipCount: number | "auto";
   template: CaptionTemplate;
   captionSize: CaptionSize;

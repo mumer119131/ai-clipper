@@ -6,7 +6,19 @@ import type { ClipSpec, Segment } from "./types";
 
 const CHUNK_SECONDS = 15 * 60;
 const OVERLAP_SECONDS = 60;
-const AUTO_MAX_CLIPS = 8;
+
+// In "auto" mode the ceiling scales with length — a 3-hour stream naturally has
+// far more clip-worthy moments than a 10-minute video. Roughly one clip per few
+// minutes, with a floor and a generous sanity ceiling (the AI still only picks
+// genuinely strong ones, so it usually lands well under this).
+const AUTO_MINUTES_PER_CLIP = 5;
+const AUTO_MIN_CLIPS = 4;
+const AUTO_MAX_CLIPS_CEIL = 50;
+
+function autoClipCeiling(videoDuration: number): number {
+  const byLength = Math.round(videoDuration / 60 / AUTO_MINUTES_PER_CLIP);
+  return Math.max(AUTO_MIN_CLIPS, Math.min(AUTO_MAX_CLIPS_CEIL, byLength));
+}
 
 // Lenient by design: local models return numbers as strings, invent category
 // names, or omit fields. Coerce and default instead of rejecting a whole
@@ -83,7 +95,7 @@ export async function findHighlights(opts: {
   onProgress?: (done: number, total: number) => Promise<void> | void;
 }): Promise<ClipSpec[]> {
   const { model, segments, videoTitle, videoDuration, minLength, maxLength, clipCount, local, onProgress } = opts;
-  const maxClips = clipCount === "auto" ? AUTO_MAX_CLIPS : clipCount;
+  const maxClips = clipCount === "auto" ? autoClipCeiling(videoDuration) : clipCount;
 
   // ---- Pass 1: scan each chunk for candidate moments ----
   const chunks = chunkSegments(segments);
@@ -152,7 +164,7 @@ export async function findHighlights(opts: {
     prompt: [
       `You are picking the final short-form clips for "${videoTitle}".`,
       clipCount === "auto"
-        ? `Below are candidate moments found across the whole video. Choose every genuinely strong one (up to ${maxClips}) — use your judgment on how many this video deserves. Avoid near-duplicates and favor variety of category.`
+        ? `Below are candidate moments found across this ~${Math.round(videoDuration / 60)}-minute video. Choose every genuinely strong one — scale the count to the content, since a longer video naturally yields more clips (up to ${maxClips} here). Never force weak or repetitive moments just to hit a number. Avoid near-duplicates and favor variety of category.`
         : `Below are candidate moments found across the whole video. Choose exactly ${Math.min(maxClips, deduped.length)} — the strongest ones, avoiding near-duplicates and favoring variety of category.`,
       `For each chosen clip write: a punchy title, a short on-screen hook line, up to 6 hashtags (no # symbol), a 0-100 virality score, and YouTube publishing metadata — a curiosity-driven youtubeTitle (<=100 chars, one emoji is fine, no ALL CAPS) and a youtubeDescription (2-4 engaging sentences, then a blank line, then relevant hashtags).`,
       ``,
