@@ -89,6 +89,7 @@ export async function renderClip(opts: {
   template: string;
   captionSize: string;
   cropTrack: unknown | null;
+  cropMode: string;
   watermark: string;
   watermarkPosition: string;
   watermarkSize: string;
@@ -104,6 +105,7 @@ export async function renderClip(opts: {
     template,
     captionSize,
     cropTrack,
+    cropMode,
     watermark,
     watermarkPosition,
     watermarkSize,
@@ -126,6 +128,7 @@ export async function renderClip(opts: {
     template,
     captionSize,
     cropTrack,
+    cropMode,
     watermark,
     watermarkPosition,
     watermarkSize,

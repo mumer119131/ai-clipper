@@ -165,7 +165,7 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
     clip.rawPath = outPath;
 
     let cropTrack: string | null = null;
-    if (settings.smartCrop) {
+    if (settings.cropMode === "face") {
       const track = await detectFaceTrack(outPath);
       if (track) cropTrack = JSON.stringify({ width: track.width, height: track.height, track: track.track });
     }
@@ -231,6 +231,7 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
       template: settings.template,
       captionSize: settings.captionSize,
       cropTrack: clip.cropTrack ? JSON.parse(clip.cropTrack) : null,
+      cropMode: settings.cropMode,
       watermark: settings.watermark,
       watermarkPosition: settings.watermarkPosition,
       watermarkSize: settings.watermarkSize,

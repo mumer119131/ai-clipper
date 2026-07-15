@@ -23,8 +23,10 @@ export type ClipProps = {
   showProgressBar: boolean;
   template: CaptionTemplate;
   captionSize: CaptionSize;
-  /** When set, the crop pans to follow the face; otherwise center-crop. */
+  /** When set (and cropMode "face"), the crop pans to follow the face. */
   cropTrack: CropTrack | null;
+  /** fill = center-crop · face = follow face · blur = fit width, blurred bg. */
+  cropMode: "fill" | "face" | "blur";
   /** Small channel-handle watermark. Empty string = no watermark. */
   watermark: string;
   watermarkPosition: WatermarkPosition;
@@ -48,6 +50,7 @@ export const defaultClipProps: ClipProps = {
   template: "bold",
   captionSize: "md",
   cropTrack: null,
+  cropMode: "fill",
   watermark: "@yourchannel",
   watermarkPosition: "bottom-right",
   watermarkSize: "sm",

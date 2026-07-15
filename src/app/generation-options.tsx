@@ -18,6 +18,7 @@ import {
   WATERMARK_OPACITY_BOUNDS,
   type CaptionSize,
   type CaptionTemplate,
+  type CropMode,
   type GenerationSettings,
   type WatermarkPosition,
 } from "@/lib/generation-settings";
@@ -43,6 +44,12 @@ const WATERMARK_CORNERS: { id: WatermarkPosition; label: string }[] = [
   { id: "top-right", label: "Top R" },
   { id: "bottom-left", label: "Bot L" },
   { id: "bottom-right", label: "Bot R" },
+];
+
+const CROP_STYLES: { id: CropMode; name: string; desc: string }[] = [
+  { id: "face", name: "Face", desc: "Follow the speaker" },
+  { id: "fill", name: "Fill", desc: "Crop to fill (center)" },
+  { id: "blur", name: "Blur", desc: "Fit width, blurred bg" },
 ];
 
 /** Base UI's Slider returns a number for a single thumb, an array for a range. */
@@ -281,21 +288,39 @@ export function GenerationOptions({
         </p>
       </div>
 
-      {/* Smart crop */}
-      <div className="flex items-center justify-between">
-        <div>
-          <Label htmlFor="smart-crop" className="font-medium">
-            Face-aware crop
-          </Label>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Pan the vertical frame to keep the speaker centered.
-          </p>
+      {/* Crop style */}
+      <div className="grid gap-2">
+        <Label className="font-medium">Crop style</Label>
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Crop style">
+          {CROP_STYLES.map((c) => {
+            const selected = value.cropMode === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => onChange({ ...value, cropMode: c.id })}
+                className={cn(
+                  "rounded-lg border p-3 text-left transition-colors",
+                  selected
+                    ? "border-primary bg-primary/10 shadow-glow"
+                    : "border-border bg-muted/30 hover:border-muted-foreground/40",
+                )}
+              >
+                <p className="text-sm font-medium">{c.name}</p>
+                <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{c.desc}</p>
+              </button>
+            );
+          })}
         </div>
-        <Switch
-          id="smart-crop"
-          checked={value.smartCrop}
-          onCheckedChange={(v) => onChange({ ...value, smartCrop: v })}
-        />
+        <p className="text-xs text-muted-foreground">
+          {value.cropMode === "blur"
+            ? "Shows the full width with a blurred fill top & bottom — nothing cropped off the sides."
+            : value.cropMode === "face"
+              ? "Pans the vertical frame to keep the speaker centered (needs face detection)."
+              : "Center-crops the sides to fill the vertical frame."}
+        </p>
       </div>
 
       {/* Sound effects */}

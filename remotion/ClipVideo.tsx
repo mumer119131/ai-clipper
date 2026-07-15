@@ -67,6 +67,34 @@ const FaceAwareVideo: React.FC<{ videoSrc: string; crop: CropTrack }> = ({ video
   );
 };
 
+/**
+ * Blurred-background fill: the whole source width is fit into the frame
+ * (objectFit contain), and the empty top/bottom is filled with a heavily
+ * blurred, zoomed copy of the same video. The background copy is muted so the
+ * audio isn't doubled.
+ */
+const BlurFitVideo: React.FC<{ videoSrc: string }> = ({ videoSrc }) => {
+  return (
+    <AbsoluteFill>
+      <OffthreadVideo
+        src={videoSrc}
+        muted
+        style={{
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          transform: "scale(1.2)", // overscan so the blur has no transparent edges
+          filter: "blur(38px) brightness(0.55)",
+        }}
+      />
+      <OffthreadVideo
+        src={videoSrc}
+        style={{ width: "100%", height: "100%", objectFit: "contain" }}
+      />
+    </AbsoluteFill>
+  );
+};
+
 const HookCard: React.FC<{ hook: string; accent: string }> = ({ hook, accent }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -183,6 +211,25 @@ const Watermark: React.FC<{
   );
 };
 
+function VideoLayer({
+  videoSrc,
+  cropMode,
+  cropTrack,
+}: Pick<ClipProps, "videoSrc" | "cropMode" | "cropTrack">) {
+  if (!videoSrc) return null;
+  if (cropMode === "blur") return <BlurFitVideo videoSrc={videoSrc} />;
+  // Face pan needs a usable track; otherwise fall back to a center crop.
+  if (cropMode === "face" && cropTrack && cropTrack.track.length >= 2) {
+    return <FaceAwareVideo videoSrc={videoSrc} crop={cropTrack} />;
+  }
+  return (
+    <OffthreadVideo
+      src={videoSrc}
+      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+    />
+  );
+}
+
 export const ClipVideo: React.FC<ClipProps> = ({
   videoSrc,
   hook,
@@ -192,6 +239,7 @@ export const ClipVideo: React.FC<ClipProps> = ({
   template,
   captionSize,
   cropTrack,
+  cropMode,
   watermark,
   watermarkPosition,
   watermarkSize,
@@ -199,15 +247,7 @@ export const ClipVideo: React.FC<ClipProps> = ({
 }) => {
   return (
     <AbsoluteFill style={{ background: "#000", fontFamily }}>
-      {videoSrc &&
-        (cropTrack && cropTrack.track.length >= 2 ? (
-          <FaceAwareVideo videoSrc={videoSrc} crop={cropTrack} />
-        ) : (
-          <OffthreadVideo
-            src={videoSrc}
-            style={{ width: "100%", height: "100%", objectFit: "cover" }}
-          />
-        ))}
+      <VideoLayer videoSrc={videoSrc} cropMode={cropMode} cropTrack={cropTrack} />
 
       {/* Soft gradients so text stays readable on any footage */}
       <AbsoluteFill

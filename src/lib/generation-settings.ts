@@ -17,6 +17,12 @@ export type WatermarkPosition = (typeof WATERMARK_POSITIONS)[number];
 export const WATERMARK_SIZES = ["sm", "md", "lg"] as const;
 export type WatermarkSize = (typeof WATERMARK_SIZES)[number];
 
+// How the wide source is fit into the 9:16 frame:
+//  fill = center-crop to fill · face = pan-crop to follow the speaker ·
+//  blur = fit the full width with a blurred background filling top/bottom.
+export const CROP_MODES = ["fill", "face", "blur"] as const;
+export type CropMode = (typeof CROP_MODES)[number];
+
 export const WATERMARK_MAX_LEN = 40;
 export const WATERMARK_OPACITY_BOUNDS = { min: 0.2, max: 1 } as const;
 
@@ -28,8 +34,8 @@ export type GenerationSettings = {
   clipCount: number | "auto";
   template: CaptionTemplate;
   captionSize: CaptionSize;
-  /** Pan the vertical crop to follow the speaker's face. */
-  smartCrop: boolean;
+  /** How the wide source is fit into the vertical frame. */
+  cropMode: CropMode;
   /** Background music: "none", "random", or a track filename from storage/music/. */
   music: string;
   /** Let the AI place meme sound effects at moments within each clip. */
@@ -50,7 +56,7 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
   clipCount: "auto",
   template: "bold",
   captionSize: "md",
-  smartCrop: true,
+  cropMode: "face",
   music: "none",
   soundEffects: true,
   clipFinder: "api",
@@ -84,7 +90,14 @@ export function parseSettings(json: string | null | undefined): GenerationSettin
       captionSize: CAPTION_SIZES.includes(raw.captionSize as CaptionSize)
         ? (raw.captionSize as CaptionSize)
         : DEFAULT_SETTINGS.captionSize,
-      smartCrop: typeof raw.smartCrop === "boolean" ? raw.smartCrop : DEFAULT_SETTINGS.smartCrop,
+      // cropMode superseded the old smartCrop boolean — migrate legacy values
+      cropMode: CROP_MODES.includes(raw.cropMode as CropMode)
+        ? (raw.cropMode as CropMode)
+        : typeof (raw as { smartCrop?: unknown }).smartCrop === "boolean"
+          ? (raw as { smartCrop?: boolean }).smartCrop
+            ? "face"
+            : "fill"
+          : DEFAULT_SETTINGS.cropMode,
       // basename-guard any specific filename; sentinels pass through
       music:
         typeof raw.music === "string" && raw.music
