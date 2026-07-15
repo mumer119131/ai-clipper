@@ -44,6 +44,39 @@ function getServeUrl(): Promise<string> {
   return bundled;
 }
 
+// The GPU encoder Remotion targets per platform (see @remotion/renderer's
+// get-codec-name: darwin→VideoToolbox, linux/win→NVENC). Only used for logging.
+const PLATFORM_GPU_ENCODER =
+  process.platform === "darwin"
+    ? "h264_videotoolbox (Apple media engine)"
+    : process.platform === "linux" || process.platform === "win32"
+      ? "h264_nvenc (NVIDIA GPU)"
+      : "no GPU encoder on this platform";
+
+let configLogged = false;
+/** Print the effective render settings once, so it's clear GPU vs CPU is used. */
+function logRenderConfigOnce(): void {
+  if (configLogged) return;
+  configLogged = true;
+
+  let encode: string;
+  if (RENDER_HW_ACCEL === "disable") {
+    encode = "software x264 (GPU disabled via RENDER_HW_ACCEL)";
+  } else if (RENDER_HW_ACCEL === "required") {
+    encode = `GPU forced → ${PLATFORM_GPU_ENCODER} (render errors if unavailable)`;
+  } else {
+    encode =
+      `GPU if available → ${PLATFORM_GPU_ENCODER}, else software x264. ` +
+      `Set RENDER_HW_ACCEL=required to force + confirm the GPU is used`;
+  }
+
+  console.log(
+    `[render] concurrency=${RENDER_CONCURRENCY} · x264Preset=${RENDER_X264_PRESET} · ` +
+      `compositing gl=${RENDER_GL ?? "default"}`,
+  );
+  console.log(`[render] encode: ${encode}`);
+}
+
 export function renderedFilePath(videoId: string, clipId: string): string {
   return path.join(STORAGE_DIR, "videos", videoId, "renders", `${clipId}.mp4`);
 }
@@ -61,6 +94,7 @@ export async function renderClip(opts: {
 }): Promise<void> {
   const { videoSrc, durationSec, hook, words, template, captionSize, cropTrack, outPath, onProgress } = opts;
 
+  logRenderConfigOnce();
   await ensureBrowser();
   const serveUrl = await getServeUrl();
 
