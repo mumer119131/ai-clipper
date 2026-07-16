@@ -108,11 +108,13 @@ export function PipelineView({
   initial,
   youtubeConnected,
   tiktokConnected,
+  musicTracks,
 }: {
   videoId: string;
   initial: ApiPayload;
   youtubeConnected: boolean;
   tiktokConnected: boolean;
+  musicTracks: string[];
 }) {
   const [data, setData] = useState<ApiPayload>(initial);
   const [retrying, startRetry] = useTransition();
@@ -450,6 +452,7 @@ export function PipelineView({
           clipId={editClip.id}
           clipTitle={editClip.title}
           initial={editClip.renderStyle}
+          musicTracks={musicTracks}
           open={Boolean(editClip)}
           onOpenChange={(o) => !o && setEditClip(null)}
           onDone={refresh}

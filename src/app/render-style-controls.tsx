@@ -4,6 +4,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   WATERMARK_MAX_LEN,
   WATERMARK_OPACITY_BOUNDS,
   type CaptionSize,
@@ -111,9 +118,11 @@ export function TemplatePreview({ template }: { template: CaptionTemplate }) {
 export function RenderStyleControls({
   value,
   onChange,
+  musicTracks,
 }: {
   value: RenderStyle;
   onChange: (patch: Partial<RenderStyle>) => void;
+  musicTracks: string[];
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -206,6 +215,34 @@ export function RenderStyleControls({
             : value.cropMode === "face"
               ? "Pans the vertical frame to keep the speaker centered (needs face detection)."
               : "Center-crops the sides to fill the vertical frame."}
+        </p>
+      </div>
+
+      {/* Background music */}
+      <div className="grid gap-2">
+        <Label htmlFor="rs-music" className="font-medium">
+          Background music
+        </Label>
+        <Select value={value.music} onValueChange={(v) => onChange({ music: v ?? "none" })}>
+          <SelectTrigger id="rs-music" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">No music</SelectItem>
+            <SelectItem value="random" disabled={musicTracks.length === 0}>
+              Random track
+            </SelectItem>
+            {musicTracks.map((track) => (
+              <SelectItem key={track} value={track}>
+                {track}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          {musicTracks.length === 0
+            ? "Drop .mp3 / .m4a files into storage/music/ to enable music."
+            : "Mixed as a quiet bed, auto-ducked under the speech."}
         </p>
       </div>
 

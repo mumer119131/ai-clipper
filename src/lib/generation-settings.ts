@@ -158,6 +158,7 @@ export type RenderStyle = Pick<
   | "template"
   | "captionSize"
   | "cropMode"
+  | "music"
   | "watermark"
   | "watermarkPosition"
   | "watermarkSize"
@@ -169,6 +170,7 @@ export function pickRenderStyle(s: GenerationSettings): RenderStyle {
     template: s.template,
     captionSize: s.captionSize,
     cropMode: s.cropMode,
+    music: s.music,
     watermark: s.watermark,
     watermarkPosition: s.watermarkPosition,
     watermarkSize: s.watermarkSize,

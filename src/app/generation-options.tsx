@@ -4,13 +4,6 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   COUNT_BOUNDS,
   LENGTH_BOUNDS,
   autoRenderConcurrency,
@@ -139,36 +132,12 @@ export function GenerationOptions({
         )}
       </div>
 
-      {/* Visual style (caption / crop / watermark) — shared with the clip editor */}
-      <RenderStyleControls value={value} onChange={(patch) => onChange({ ...value, ...patch })} />
-
-      {/* Background music */}
-      <div className="grid gap-2">
-        <Label htmlFor="music" className="font-medium">
-          Background music
-        </Label>
-        <Select value={value.music} onValueChange={(v) => onChange({ ...value, music: v ?? "none" })}>
-          <SelectTrigger id="music" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">No music</SelectItem>
-            <SelectItem value="random" disabled={musicTracks.length === 0}>
-              Random track
-            </SelectItem>
-            {musicTracks.map((track) => (
-              <SelectItem key={track} value={track}>
-                {track}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p className="text-xs text-muted-foreground">
-          {musicTracks.length === 0
-            ? "Drop .mp3 / .m4a files into storage/music/ to enable music."
-            : "Mixed as a quiet bed, auto-ducked under the speech."}
-        </p>
-      </div>
+      {/* Visual style + music (caption / crop / music / watermark) — shared with the clip editor */}
+      <RenderStyleControls
+        value={value}
+        onChange={(patch) => onChange({ ...value, ...patch })}
+        musicTracks={musicTracks}
+      />
 
       {/* Sound effects */}
       <div className="flex items-center justify-between">

@@ -20,6 +20,7 @@ export function ClipEditDialog({
   clipId,
   clipTitle,
   initial,
+  musicTracks,
   open,
   onOpenChange,
   onDone,
@@ -27,6 +28,7 @@ export function ClipEditDialog({
   clipId: string;
   clipTitle: string;
   initial: RenderStyle;
+  musicTracks: string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
@@ -67,7 +69,11 @@ export function ClipEditDialog({
         </DialogHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          <RenderStyleControls value={style} onChange={(patch) => setStyle((s) => ({ ...s, ...patch }))} />
+          <RenderStyleControls
+            value={style}
+            onChange={(patch) => setStyle((s) => ({ ...s, ...patch }))}
+            musicTracks={musicTracks}
+          />
         </div>
 
         <DialogFooter className="border-t border-border px-6 py-4">

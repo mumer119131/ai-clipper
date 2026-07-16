@@ -183,9 +183,6 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
     { stage: "render", progress: 0 },
     `Rendering ${needRender.length} vertical clip(s) with captions & effects`,
   );
-  const musicTrack = await resolveMusicTrack(settings.music);
-  if (musicTrack) await update(jobId, {}, `Music bed: ${musicTrack.split("/").pop()}`);
-
   // Sound-effects palette + model (only if enabled and effects exist)
   const effectPalette = settings.soundEffects ? await listEffects() : [];
   const effectNames = effectPalette.map((e) => e.name);
@@ -256,6 +253,8 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
       outPath,
       onProgress: (p) => void update(jobId, { progress: (i + p) / needRender.length }),
     });
+    // Music is per-clip (overridable in the clip editor); "random" varies per clip.
+    const musicTrack = await resolveMusicTrack(cs.music);
     if (musicTrack) await mixMusicInPlace(outPath, musicTrack);
     if (placements.length > 0) await mixEffectsInPlace(outPath, placements);
     await db.clip.update({ where: { id: clip.id }, data: { filePath: outPath, status: "done" } });
