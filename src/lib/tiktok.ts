@@ -11,8 +11,10 @@ import { decrypt, encrypt } from "@/lib/crypto";
 const OPEN = "https://open.tiktokapis.com";
 const SCOPES = ["user.info.basic", "video.publish"];
 
-const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
-const REDIRECT_URI = `${APP_URL}/api/tiktok/callback`;
+// Strip any trailing slash so we never send http://host//api/... (which would
+// fail to match the redirect URI registered in the TikTok app).
+const APP_URL = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+export const REDIRECT_URI = `${APP_URL}/api/tiktok/callback`;
 
 export type TiktokPrivacy =
   | "PUBLIC_TO_EVERYONE"
