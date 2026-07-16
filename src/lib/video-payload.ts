@@ -67,6 +67,8 @@ export async function buildVideoPayload(videoId: string) {
       vertical: isRenderedPath(c.filePath),
       excerpt: excerptFor(segments, c.start, c.end),
       youtubeUrl: c.youtubeUrl,
+      tiktokUrl: c.tiktokUrl,
+      tiktokPosted: Boolean(c.tiktokPublishId),
       scheduledAt: c.scheduledAt ? c.scheduledAt.toISOString() : null,
       // Effective visual style for this clip (video settings + any clip override)
       renderStyle: pickRenderStyle(effectiveClipSettings(settings, c.settings)),

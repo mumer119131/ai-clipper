@@ -1,20 +1,27 @@
 import { db } from "@/lib/db";
 import { runSystemChecks } from "@/lib/syscheck";
 import { getConnectedAccount, isYoutubeConfigured } from "@/lib/youtube";
+import {
+  getConnectedAccount as getTiktokAccount,
+  isTiktokConfigured,
+} from "@/lib/tiktok";
 import { ProvidersManager } from "./providers-manager";
 import { YoutubeConnect } from "./youtube-connect";
+import { TiktokConnect } from "./tiktok-connect";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const [providers, checks, ytAccount] = await Promise.all([
+  const [providers, checks, ytAccount, ttAccount] = await Promise.all([
     db.aiProvider.findMany({ orderBy: { createdAt: "asc" } }),
     runSystemChecks(),
     getConnectedAccount(),
+    getTiktokAccount(),
   ]);
   const ytConfigured = isYoutubeConfigured();
+  const ttConfigured = isTiktokConfigured();
 
   // Never send encrypted keys to the client — only whether one exists
   const safeProviders = providers.map(({ apiKey, ...p }) => ({ ...p, hasKey: Boolean(apiKey) }));
@@ -40,6 +47,20 @@ export default async function SettingsPage() {
             configured={ytConfigured}
             connected={Boolean(ytAccount)}
             channelTitle={ytAccount?.channelTitle ?? null}
+          />
+        </CardContent>
+      </Card>
+
+      <Card className="mt-8">
+        <CardHeader>
+          <CardTitle>TikTok publishing</CardTitle>
+          <CardDescription>Connect an account to post rendered clips directly.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <TiktokConnect
+            configured={ttConfigured}
+            connected={Boolean(ttAccount)}
+            displayName={ttAccount?.displayName ?? null}
           />
         </CardContent>
       </Card>

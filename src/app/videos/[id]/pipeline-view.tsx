@@ -16,6 +16,7 @@ import {
   RefreshCw,
   RotateCcw,
   MonitorPlay,
+  Music2,
   ExternalLink,
   SlidersHorizontal,
   Sparkles,
@@ -27,6 +28,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { rerenderClip, retryJob } from "./actions";
 import { ReviewPanel } from "./review-panel";
 import { PublishDialog } from "./publish-dialog";
+import { TiktokDialog } from "./tiktok-dialog";
 import { ClipEditDialog } from "./clip-edit-dialog";
 import { ManualFinder } from "./manual-finder";
 import type { RenderStyle } from "@/lib/generation-settings";
@@ -66,6 +68,8 @@ type ClipData = {
   vertical: boolean;
   excerpt: string;
   youtubeUrl: string | null;
+  tiktokUrl: string | null;
+  tiktokPosted: boolean;
   scheduledAt: string | null;
   renderStyle: RenderStyle;
 };
@@ -103,14 +107,17 @@ export function PipelineView({
   videoId,
   initial,
   youtubeConnected,
+  tiktokConnected,
 }: {
   videoId: string;
   initial: ApiPayload;
   youtubeConnected: boolean;
+  tiktokConnected: boolean;
 }) {
   const [data, setData] = useState<ApiPayload>(initial);
   const [retrying, startRetry] = useTransition();
   const [publishClip, setPublishClip] = useState<ClipData | null>(null);
+  const [tiktokClip, setTiktokClip] = useState<ClipData | null>(null);
   const [editClip, setEditClip] = useState<ClipData | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -373,6 +380,33 @@ export function PipelineView({
                       </button>
                     ) : null
                   )}
+                  {clip.vertical && clip.hasFile && (
+                    clip.tiktokUrl ? (
+                      <a
+                        href={clip.tiktokUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-success/40 bg-success/10 text-sm font-medium text-success transition-colors hover:bg-success/20"
+                      >
+                        <ExternalLink className="size-4" aria-hidden />
+                        View on TikTok
+                      </a>
+                    ) : clip.tiktokPosted ? (
+                      <p className="mt-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-success/40 bg-success/10 text-sm font-medium text-success">
+                        <Music2 className="size-4" aria-hidden />
+                        Posted to TikTok (private)
+                      </p>
+                    ) : tiktokConnected ? (
+                      <button
+                        type="button"
+                        onClick={() => setTiktokClip(clip)}
+                        className="mt-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium transition-colors hover:bg-muted"
+                      >
+                        <Music2 className="size-4" aria-hidden />
+                        Post to TikTok
+                      </button>
+                    ) : null
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -393,6 +427,21 @@ export function PipelineView({
           open={Boolean(publishClip)}
           onOpenChange={(o) => !o && setPublishClip(null)}
           onPublished={refresh}
+        />
+      )}
+
+      {tiktokClip && (
+        <TiktokDialog
+          clipId={tiktokClip.id}
+          defaultCaption={[
+            tiktokClip.title,
+            tiktokClip.hashtags.map((h) => `#${h}`).join(" "),
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          open={Boolean(tiktokClip)}
+          onOpenChange={(o) => !o && setTiktokClip(null)}
+          onPosted={refresh}
         />
       )}
 

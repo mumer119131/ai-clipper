@@ -70,6 +70,8 @@ model Clip {
   ytDescription String? // AI-written YouTube description (cached)
   youtubeId     String? // set once uploaded to YouTube
   youtubeUrl    String?
+  tiktokPublishId String? // set once posted to TikTok
+  tiktokUrl       String?
   scheduledAt   DateTime? // intended publish time (YouTube publishAt); null = published now
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -82,6 +84,15 @@ model YoutubeAccount {
   refreshToken String // encrypted (AES-256-GCM)
   channelId    String?
   channelTitle String?
+  connectedAt  DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model TiktokAccount {
+  id           String   @id @default("default") // single-row: one connected account
+  refreshToken String // encrypted (AES-256-GCM) — TikTok rotates these on refresh
+  openId       String?
+  displayName  String?
   connectedAt  DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }

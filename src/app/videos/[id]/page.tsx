@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { formatDuration } from "@/lib/ytdlp";
 import { buildVideoPayload } from "@/lib/video-payload";
 import { getConnectedAccount } from "@/lib/youtube";
+import { getConnectedAccount as getTiktokAccount } from "@/lib/tiktok";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft } from "lucide-react";
 import { PipelineView } from "./pipeline-view";
@@ -21,10 +22,11 @@ const STATUS_STYLES: Record<string, string> = {
 
 export default async function VideoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [video, initial, youtubeConnected] = await Promise.all([
+  const [video, initial, youtubeConnected, tiktokConnected] = await Promise.all([
     db.video.findUnique({ where: { id } }),
     buildVideoPayload(id),
     getConnectedAccount().then(Boolean),
+    getTiktokAccount().then(Boolean),
   ]);
   if (!video || !initial) notFound();
 
@@ -56,7 +58,12 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
         </div>
       </div>
 
-      <PipelineView videoId={video.id} initial={initial} youtubeConnected={youtubeConnected} />
+      <PipelineView
+        videoId={video.id}
+        initial={initial}
+        youtubeConnected={youtubeConnected}
+        tiktokConnected={tiktokConnected}
+      />
     </div>
   );
 }
