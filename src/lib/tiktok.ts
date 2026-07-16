@@ -21,12 +21,13 @@ export type TiktokPrivacy =
   | "SELF_ONLY";
 
 export function isTiktokConfigured(): boolean {
-  return Boolean(process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET);
+  return Boolean(process.env.TIKTOK_CLIENT_KEY?.trim() && process.env.TIKTOK_CLIENT_SECRET?.trim());
 }
 
 function creds(): { key: string; secret: string } {
-  const key = process.env.TIKTOK_CLIENT_KEY;
-  const secret = process.env.TIKTOK_CLIENT_SECRET;
+  // Trim to defend against stray whitespace/newlines pasted into .env
+  const key = process.env.TIKTOK_CLIENT_KEY?.trim();
+  const secret = process.env.TIKTOK_CLIENT_SECRET?.trim();
   if (!key || !secret) {
     throw new Error("TikTok is not configured. Set TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET.");
   }
