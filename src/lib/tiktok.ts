@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "crypto";
 import { createReadStream } from "fs";
 import { stat } from "fs/promises";
 import https from "https";
@@ -32,8 +33,20 @@ function creds(): { key: string; secret: string } {
   return { key, secret };
 }
 
-/** TikTok consent URL. `state` is a CSRF token echoed back to the callback. */
-export function getAuthUrl(state: string): string {
+/**
+ * PKCE code_challenge for a verifier. TikTok requires PKCE and — despite the
+ * method being "S256" — expects the SHA-256 digest HEX-encoded (not base64url),
+ * which is its documented quirk.
+ */
+export function codeChallenge(verifier: string): string {
+  return createHash("sha256").update(verifier).digest("hex");
+}
+
+/**
+ * TikTok consent URL. `state` is a CSRF token echoed back to the callback;
+ * `challenge` is the PKCE code_challenge derived from the stored code_verifier.
+ */
+export function getAuthUrl(state: string, challenge: string): string {
   const { key } = creds();
   const p = new URLSearchParams({
     client_key: key,
@@ -41,6 +54,8 @@ export function getAuthUrl(state: string): string {
     response_type: "code",
     redirect_uri: REDIRECT_URI,
     state,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
   });
   return `https://www.tiktok.com/v2/auth/authorize/?${p.toString()}`;
 }
@@ -68,12 +83,13 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenRespon
   return json;
 }
 
-/** Exchange the callback code for tokens and persist the connected account. */
-export async function connectFromCode(code: string): Promise<void> {
+/** Exchange the callback code (+ PKCE verifier) for tokens and persist the account. */
+export async function connectFromCode(code: string, codeVerifier: string): Promise<void> {
   const t = await tokenRequest({
     code,
     grant_type: "authorization_code",
     redirect_uri: REDIRECT_URI,
+    code_verifier: codeVerifier,
   });
   if (!t.access_token || !t.refresh_token) {
     throw new Error("TikTok did not return the expected tokens.");

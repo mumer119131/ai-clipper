@@ -15,18 +15,20 @@ export async function GET(req: Request) {
 
   const jar = await cookies();
   const expected = jar.get("tiktok_oauth_state")?.value;
+  const verifier = jar.get("tiktok_code_verifier")?.value;
 
   if (error || !code) {
     return NextResponse.redirect(new URL("/settings?tiktok=denied", base));
   }
-  if (!state || !expected || state !== expected) {
+  if (!state || !expected || state !== expected || !verifier) {
     return NextResponse.redirect(new URL("/settings?tiktok=badstate", base));
   }
 
   try {
-    await connectFromCode(code);
+    await connectFromCode(code, verifier);
     const res = NextResponse.redirect(new URL("/settings?tiktok=connected", base));
     res.cookies.delete("tiktok_oauth_state");
+    res.cookies.delete("tiktok_code_verifier");
     return res;
   } catch {
     return NextResponse.redirect(new URL("/settings?tiktok=failed", base));
