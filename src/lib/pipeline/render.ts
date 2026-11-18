@@ -9,8 +9,8 @@ import { ensureBrowser, makeCancelSignal, renderMedia, selectComposition } from 
 import type { X264Preset } from "@remotion/renderer";
 import { STORAGE_DIR } from "./download";
 import { autoRenderConcurrency, type RenderStyle } from "@/lib/generation-settings";
-import { coldOpenWindow, hasColdOpen, hasNarration } from "@/lib/opening";
-import type { Word } from "./types";
+import { coldOpenWindow, hasColdOpen, hasNarration, suggestColdOpen } from "@/lib/opening";
+import type { Segment, Word } from "./types";
 import { FPS, type ClipProps } from "../../../remotion/props";
 import { canRenderWithFfmpeg, renderWithFfmpeg } from "./render-ffmpeg";
 import { synthesizeNarration } from "./narration";
@@ -137,15 +137,16 @@ type RenderOptions = {
   onProgress?: (progress: number) => void;
 };
 
-export function renderStyleOptions(style: RenderStyle, clip: { title: string; hook: string | null; start: number; end: number }) {
-  const { opening, showTitle, captionHighlight, coldOpenStart } = style;
+export function renderStyleOptions(style: RenderStyle, clip: { title: string; hook: string | null; start: number; end: number }, segments: Segment[] = []) {
+  const { opening, showTitle, captionHighlight, coldOpenStart, coldOpenLength } = style;
+  const suggestion = hasColdOpen(opening) ? suggestColdOpen(segments, clip) : null;
   const hook = clip.hook?.trim() || clip.title;
   return {
     ...style,
     accent: captionHighlight,
     hook: showTitle ? (hasNarration(opening) ? clip.title : hook) : null,
     narrationText: hasNarration(opening) ? hook : undefined,
-    coldOpen: hasColdOpen(opening) ? coldOpenWindow(clip.end - clip.start, coldOpenStart) : undefined,
+    coldOpen: hasColdOpen(opening) ? coldOpenWindow(clip.end - clip.start, coldOpenStart ?? suggestion?.start ?? null, coldOpenLength ?? suggestion?.length ?? null) : undefined,
   };
 }
 

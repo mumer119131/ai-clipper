@@ -279,7 +279,7 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
         rawPath: clip.rawPath,
         videoSrc: `${RENDER_BASE}/api/clips/${clip.id}/raw`,
         durationSec: clip.end - clip.start,
-        ...renderStyleOptions(cs, clip),
+        ...renderStyleOptions(cs, clip, segments),
         words,
         cropTrack,
         concurrency: settings.renderConcurrency,

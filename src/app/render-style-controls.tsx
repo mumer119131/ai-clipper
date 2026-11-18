@@ -28,7 +28,7 @@ import {
 } from "@/lib/generation-settings";
 import { sliderValues } from "@/lib/slider-values";
 import { CLIP_FONTS, type ClipFont } from "@/lib/clip-fonts";
-import { coldOpenWindow, hasColdOpen } from "@/lib/opening";
+import { coldOpenWindow, hasColdOpen, type OpeningSuggestion } from "@/lib/opening";
 import { cn } from "@/lib/utils";
 
 const TEMPLATES: { id: CaptionTemplate; name: string; description: string }[] = [
@@ -174,6 +174,7 @@ export function RenderStyleControls({
   splitEnabled,
   clipDuration,
   openingPreview,
+  openingSuggestion,
 }: {
   value: RenderStyle;
   onChange: (patch: Partial<RenderStyle>) => void;
@@ -182,11 +183,14 @@ export function RenderStyleControls({
   splitEnabled?: boolean;
   clipDuration?: number;
   openingPreview?: ReactNode;
+  openingSuggestion?: OpeningSuggestion | null;
 }) {
   const titleToggleId = useId();
   const openingHelpId = useId();
   const titlePlacement = TITLE_PLACEMENT[value.titlePosition];
-  const cold = clipDuration && hasColdOpen(value.opening) ? coldOpenWindow(clipDuration, value.coldOpenStart) : null;
+  const cold = clipDuration && hasColdOpen(value.opening)
+    ? coldOpenWindow(clipDuration, value.coldOpenStart ?? openingSuggestion?.start ?? null,
+      value.coldOpenLength ?? openingSuggestion?.length ?? null) : null;
   return (
     <div className="flex flex-col gap-6">
       <fieldset className="rounded-xl border border-border p-4">
@@ -207,14 +211,21 @@ export function RenderStyleControls({
           {cold && cold.lastStart > 0 && (
             <div className="grid gap-2">
               <div className="flex items-center justify-between gap-2">
-                <Label>Teaser starts at</Label>
-                <span className="text-sm tabular-nums">{cold.start.toFixed(1)}s into the clip</span>
+                <Label>Teaser range</Label>
+                <span className="text-sm tabular-nums">{cold.start.toFixed(1)}–{(cold.start + cold.length).toFixed(1)}s</span>
               </div>
-              <Slider min={0} max={cold.lastStart} step={0.1} value={[cold.start]}
-                aria-label="Cold open start in seconds" onValueChange={(positions) => onChange({ coldOpenStart: sliderValues(positions)[0] })} />
-              {value.coldOpenStart !== null && (
+              <Slider min={0} max={clipDuration!} step={0.1} minStepsBetweenValues={10}
+                value={[cold.start, cold.start + cold.length]} aria-label="Teaser start and end in seconds"
+                onValueChange={(positions) => {
+                  const [start, end] = sliderValues(positions);
+                  onChange({ coldOpenStart: start, coldOpenLength: Math.min(12, Math.max(1, end - start)) });
+                }} />
+              {openingSuggestion && value.coldOpenStart === null && value.coldOpenLength === null && (
+                <p className="text-xs text-muted-foreground">Suggested phrase · “{openingSuggestion.text}”</p>
+              )}
+              {(value.coldOpenStart !== null || value.coldOpenLength !== null) && (
                 <button type="button" className="min-h-11 justify-self-start text-xs text-muted-foreground underline"
-                  onClick={() => onChange({ coldOpenStart: null })}>Reset teaser start</button>
+                  onClick={() => onChange({ coldOpenStart: null, coldOpenLength: null })}>Use suggested phrase</button>
               )}
             </div>
           )}

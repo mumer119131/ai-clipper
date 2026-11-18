@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { db } from "@/lib/db";
 import { effectiveClipSettings, parseSettings } from "@/lib/generation-settings";
-import { OPENING_PREVIEW_SECONDS } from "@/lib/opening";
+import { OPENING_PREVIEW_SECONDS, suggestColdOpen } from "@/lib/opening";
 import { clipWords } from "@/lib/pipeline/captions";
 import { verifyClipMedia } from "@/lib/pipeline/clip-media";
 import { downloadSegment, isRenderedPath } from "@/lib/pipeline/download";
@@ -29,7 +29,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const base = effectiveClipSettings(parseSettings(clip.video.settings), clip.settings);
   const style = effectiveClipSettings(base, JSON.stringify(patch));
-  const { coldOpen, ...options } = renderStyleOptions(style, clip);
+  const transcript = clip.video.transcripts[0];
+  const segments = transcript ? JSON.parse(transcript.segments) as Segment[] : [];
+  const { coldOpen, ...options } = renderStyleOptions(style, clip, segments);
   const { start: clipStart, video: { ytId } } = clip;
   const raw = clip.rawPath ?? (isRenderedPath(clip.filePath) ? null : clip.filePath);
   const local = raw && await stat(raw).then((file) => file.isFile(), () => false) ? raw : null;
@@ -56,8 +58,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const cropTrack = !trackFaces ? null : storedTrack?.version === 2 ? storedTrack.track : await detectFaceTrack(rawPath, signal);
     const teaserTrack = teaserPath && trackFaces && storedTrack?.version !== 2
       ? await detectFaceTrack(teaserPath, signal) : undefined;
-    const transcript = clip.video.transcripts[0];
-    const words = transcript ? clipWords(JSON.parse(transcript.segments) as Segment[], clip.start, clip.end) : [];
+    const words = clipWords(segments, clip.start, clip.end);
     const outPath = path.join(scratch, "preview.mp4");
     const intro = await renderClip({
       ...options,
@@ -75,4 +76,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } finally {
     await rm(scratch, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const clip = await db.clip.findUnique({
+    where: { id }, select: { start: true, end: true, title: true,
+      video: { select: { transcripts: { take: 1, select: { segments: true } } } } },
+  });
+  if (!clip) return Response.json({ error: "Clip not found." }, { status: 404 });
+  const segments = JSON.parse(clip.video.transcripts[0]?.segments ?? "[]") as Segment[];
+  return Response.json({ suggestion: suggestColdOpen(segments, clip) }, { headers: { "Cache-Control": "private, no-store" } });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Loader2, RefreshCw, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import type { RenderStyle } from "@/lib/generation-settings";
 import { RenderStyleControls } from "@/app/render-style-controls";
 import { SplitScreenEditor } from "./split-screen-editor";
 import { OpeningPreview } from "./opening-preview";
+import type { OpeningSuggestion } from "@/lib/opening";
 
 export function ClipEditDialog({
   mode,
@@ -51,6 +52,16 @@ export function ClipEditDialog({
   const [saving, startSaving] = useTransition();
   const [useDefaults, setUseDefaults] = useState(false);
   const exporting = mode === "export";
+  const [openingSuggestion, setOpeningSuggestion] = useState<OpeningSuggestion | null>(null);
+  useEffect(() => {
+    if (!clipId || !open) return;
+    const controller = new AbortController();
+    fetch(`/api/clips/${clipId}/opening-preview`, { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((body) => { if (!controller.signal.aborted) setOpeningSuggestion(body?.suggestion ?? null); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [clipId, open]);
 
   function save() {
     startSaving(async () => {
@@ -105,6 +116,7 @@ export function ClipEditDialog({
             }}
             musicTracks={musicTracks}
             clipDuration={clipDuration}
+            openingSuggestion={openingSuggestion}
             openingPreview={clipId && <OpeningPreview key={JSON.stringify(style)} clipId={clipId} style={style}
               disabled={saving || (splitEnabled && !style.splitScreen)} />}
             splitEnabled={splitEnabled}

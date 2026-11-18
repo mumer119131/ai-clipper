@@ -60,6 +60,7 @@ export type GenerationSettings = {
   titleFont: ClipFont;
   opening: OpeningMode;
   coldOpenStart: number | null;
+  coldOpenLength: number | null;
   splitScreen: SplitScreen | null;
   /** How the wide source is fit into the vertical frame. */
   cropMode: CropMode;
@@ -97,6 +98,7 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
   titleFont: "inter",
   opening: "direct",
   coldOpenStart: null,
+  coldOpenLength: null,
   splitScreen: null,
   cropMode: "face",
   cropFocus: 0.5,
@@ -159,6 +161,8 @@ export function parseSettings(json: string | null | undefined, clipLimit = AUTOP
       coldOpenStart: typeof raw.coldOpenStart === "number" && Number.isFinite(raw.coldOpenStart)
         ? clamp(raw.coldOpenStart, 0, LENGTH_BOUNDS.max) : null,
       splitScreen: parseSplitScreen(raw.splitScreen),
+      coldOpenLength: typeof raw.coldOpenLength === "number" && Number.isFinite(raw.coldOpenLength)
+        ? clamp(raw.coldOpenLength, 1, 12) : null,
       // cropMode superseded the old smartCrop boolean — migrate legacy values
       cropMode: CROP_MODES.includes(raw.cropMode as CropMode)
         ? (raw.cropMode as CropMode)
@@ -231,6 +235,7 @@ export type RenderStyle = Pick<
   | "titleFont"
   | "opening"
   | "coldOpenStart"
+  | "coldOpenLength"
   | "splitScreen"
   | "cropMode"
   | "cropFocus"
@@ -256,6 +261,7 @@ export function pickRenderStyle(s: GenerationSettings): RenderStyle {
     titleFont: s.titleFont,
     opening: s.opening,
     coldOpenStart: s.coldOpenStart,
+    coldOpenLength: s.coldOpenLength,
     splitScreen: s.splitScreen,
     cropMode: s.cropMode,
     cropFocus: s.cropFocus,

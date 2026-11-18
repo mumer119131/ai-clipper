@@ -116,9 +116,9 @@ background bed, auto-ducked under the speech.
 
 Choose **Start on the action**, **Cold open**, **Narration**, or
 **Cold open + narration** in **Edit options**.
-A cold open plays a short moment from later in the clip before returning to the
-beginning. In a clip's edit dialog, adjust that moment and render the first five
-seconds before saving. The preview includes the opening and source audio.
+A cold open suggests a relevant caption phrase from the clip using its title.
+In a clip's edit dialog, adjust the teaser start and end and render the first five
+seconds before saving. Without a matching phrase, it uses a four-second excerpt. The preview includes the opening and source audio.
 
 Narration reads the English hook over a dimmed frame with subtitles. Split-screen
 plays a grayscale slow-motion preview during narration. The full clip then
