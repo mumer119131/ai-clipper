@@ -1,3 +1,4 @@
+import { hasNarration } from "@/lib/opening";
 import { db } from "@/lib/db";
 import { excerptFor } from "@/lib/excerpt";
 import { isRenderedPath } from "@/lib/pipeline/download";
@@ -47,7 +48,7 @@ export async function buildVideoPayload(videoId: string) {
           minLength: settings.minLength,
           maxLength: settings.maxLength,
           clipCount: settings.clipCount,
-          narration: settings.opening === "narration",
+          narration: hasNarration(settings.opening),
         }
       : null;
 

@@ -56,7 +56,7 @@ export const OUT_WIDTH = 1080;
 export const OUT_HEIGHT = 1920;
 export const clipFrames = (durationSec: number) => Math.max(FPS, Math.round(durationSec * FPS));
 export const openingFrames = ({ narration, coldOpen }: Pick<ClipProps, "narration" | "coldOpen">) =>
-  narration?.frames ?? coldOpen?.frames ?? 0;
+  (narration?.frames ?? 0) + (coldOpen?.frames ?? 0);
 
 /** Quarter speed, slowed further only if an unusually long intro would outlast the source. */
 export function splitIntroPlaybackRate(durationSec: number, introFrames: number) {

@@ -44,9 +44,9 @@ export function renderSubtitles(opts: SubtitleOptions) {
     body(0, durationSec, "Watermark", `{\\an7\\pos(0,1906)\\bord0\\shad0\\1a&HD9&\\p1}${progressBar}`),
     body(0, durationSec, "Watermark", `{\\an7\\pos(0,1906)\\bord0\\shad0\\1c&H${accent}&\\fscx0\\t(\\fscx100)\\p1}${progressBar}`),
   ];
-  if (opts.narration) cues.unshift(cue(0, intro, "Narration", text(opts.narration.text)));
+  if (opts.narration) cues.unshift(cue((opts.coldOpen?.frames ?? 0) / FPS, intro, "Narration", text(opts.narration.text)));
   const tracks = [{ words, duration: durationSec, offset: intro }];
-  if (opts.coldOpen) tracks.push({ words: opts.coldOpen.words, duration: intro, offset: 0 });
+  if (opts.coldOpen) tracks.push({ words: opts.coldOpen.words, duration: opts.coldOpen.frames / FPS, offset: 0 });
   for (const track of tracks) {
     let previousEnd = 0;
 

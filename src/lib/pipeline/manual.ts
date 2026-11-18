@@ -1,3 +1,4 @@
+import { hasNarration } from "@/lib/opening";
 import {
   CATEGORIES,
   fmtTime,
@@ -168,7 +169,7 @@ export function buildClipFinderPrompt(
       minLength: settings.minLength,
       maxLength: settings.maxLength,
       clipCount: settings.clipCount,
-      narration: settings.opening === "narration",
+      narration: hasNarration(settings.opening),
     },
     Number.POSITIVE_INFINITY,
   )[0];

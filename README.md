@@ -114,7 +114,8 @@ background bed, auto-ducked under the speech.
 
 ### Clip openings
 
-Choose **Start on the action**, **Cold open**, or **Narration** in **Edit options**.
+Choose **Start on the action**, **Cold open**, **Narration**, or
+**Cold open + narration** in **Edit options**.
 A cold open plays a short moment from later in the clip before returning to the
 beginning. In a clip's edit dialog, adjust that moment and render the first five
 seconds before saving. The preview includes the opening and source audio.
@@ -122,7 +123,8 @@ seconds before saving. The preview includes the opening and source audio.
 Narration reads the English hook over a dimmed frame with subtitles. Split-screen
 plays a grayscale slow-motion preview during narration. The full clip then
 plays from the beginning in color. An opening added before the clip counts toward
-publishing duration limits.
+publishing duration limits. **Cold open + narration** plays the teaser with its
+original sound, then the narrated hook, then the full clip.
 Kokoro runs on the server's CPU. The first narration render downloads and
 caches its [quantized model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX)
 from Hugging Face. Narration uses the hook from the clip finder without an

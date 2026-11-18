@@ -1,3 +1,5 @@
+import type { OpeningMode } from "./generation-settings";
+
 export const OPENING_PREVIEW_SECONDS = 5;
 
 export function coldOpenWindow(duration: number, selected: number | null) {
@@ -8,4 +10,12 @@ export function coldOpenWindow(duration: number, selected: number | null) {
     length,
     lastStart,
   };
+}
+
+export function hasNarration(opening: OpeningMode) {
+  return opening === "narration" || opening === "cold-open-narration";
+}
+
+export function hasColdOpen(opening: OpeningMode) {
+  return opening === "cold-open" || opening === "cold-open-narration";
 }

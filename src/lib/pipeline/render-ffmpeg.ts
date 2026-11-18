@@ -109,27 +109,33 @@ export async function renderWithFfmpeg(
     ]);
     const introSeconds = openingFrames(props) / FPS;
     const duration = Math.min(clipFrames(props.durationSec) / FPS + introSeconds, previewSeconds ?? Infinity);
-    const openingPath = props.narration?.audioSrc ?? props.coldOpen?.videoSrc;
-    const introAudio = openingPath
-      ? `[1:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=${introSeconds},asetpts=PTS-STARTPTS[intro];` +
-        "[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[body];[intro][body]concat=n=2:v=0:a=1[audio]"
-      : "";
+    const inputs = [props.coldOpen?.videoSrc, props.narration?.audioSrc].filter((file): file is string => Boolean(file));
+    const audioInputs: { input: number; seconds: number; label: string }[] = [];
+    if (props.coldOpen) audioInputs.push({ input: 1, seconds: props.coldOpen.frames / FPS, label: "coldAudio" });
+    if (props.narration) audioInputs.push({ input: inputs.length, seconds: props.narration.frames / FPS, label: "narrationAudio" });
+    const audioFilters = audioInputs.map(({ input, seconds, label }) =>
+      `[${input}:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=${seconds},asetpts=PTS-STARTPTS[${label}]`);
+    if (audioInputs.length) {
+      audioFilters.push("[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[bodyAudio]");
+      const order = audioInputs.map(({ label }) => `[${label}]`).join("") + "[bodyAudio]";
+      audioFilters.push(`${order}concat=n=${audioInputs.length + 1}:v=0:a=1[audio]`);
+    }
     const main = videoFilters(props);
     const picture = props.coldOpen
-      ? `${main}[main];${videoFilters({ ...props, cropTrack: props.coldOpen.cropTrack }, 1)},` +
+      ? `${main}${narrationVideo(props)}[main];${videoFilters({ ...props, cropTrack: props.coldOpen.cropTrack }, 1)},` +
         `trim=end_frame=${props.coldOpen.frames}[cold];[cold][main]concat=n=2:v=1:a=0,fps=${FPS}`
       : `${main}${narrationVideo(props)}`;
     const resize = previewSeconds ? ",scale=540:960" : "";
     const filters = `${picture},setsar=1,ass=overlays.ass:fontsdir=fonts${resize}[out]` +
-      (introAudio ? `;${introAudio}` : "");
+      (audioFilters.length ? `;${audioFilters.join(";")}` : "");
     let lastProgress = -1;
     // Resolve paths before entering the temp directory used by the ASS filter.
     const command = exec("ffmpeg", [
       "-y", "-hide_banner", "-loglevel", "error", "-xerror", "-nostats", "-progress", "pipe:1",
       "-filter_complex_threads", String(threads), "-threads", String(threads),
       "-i", path.resolve(rawPath),
-      ...(openingPath ? ["-i", path.resolve(openingPath)] : []),
-      "-filter_complex", filters, "-map", "[out]", "-map", openingPath ? "[audio]" : "0:a:0?",
+      ...inputs.flatMap((file) => ["-i", path.resolve(file)]),
+      "-filter_complex", filters, "-map", "[out]", "-map", inputs.length ? "[audio]" : "0:a:0?",
       "-t", String(duration),
       "-c:v", "libx264", "-preset", process.env.RENDER_X264_PRESET || "veryfast",
       "-crf", "21", "-threads:v", String(threads), "-pix_fmt", "yuv420p",

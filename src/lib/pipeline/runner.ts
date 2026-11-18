@@ -1,3 +1,4 @@
+import { hasNarration } from "@/lib/opening";
 import type { Clip, Job, Video } from "@prisma/client";
 import { access, rename, rm } from "node:fs/promises";
 import { availableParallelism } from "node:os";
@@ -127,7 +128,7 @@ async function runAnalysis(job: Job, video: Video): Promise<void> {
     minLength: settings.minLength,
     maxLength: settings.maxLength,
     clipCount: settings.clipCount,
-    narration: settings.opening === "narration",
+    narration: hasNarration(settings.opening),
     allowEmpty: Boolean(autopilot),
     onProgress: (done, total) => update(jobId, { progress: done / total }),
   });
@@ -273,7 +274,7 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
 
     let progressWrite = Promise.resolve();
     try {
-      if (cs.opening === "narration") await update(jobId, {}, `Preparing narration for "${clip.title}"`);
+      if (hasNarration(cs.opening)) await update(jobId, {}, `Preparing narration for "${clip.title}"`);
       const introDuration = await renderClip({
         rawPath: clip.rawPath,
         videoSrc: `${RENDER_BASE}/api/clips/${clip.id}/raw`,

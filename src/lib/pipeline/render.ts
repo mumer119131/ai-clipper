@@ -9,7 +9,7 @@ import { ensureBrowser, makeCancelSignal, renderMedia, selectComposition } from 
 import type { X264Preset } from "@remotion/renderer";
 import { STORAGE_DIR } from "./download";
 import { autoRenderConcurrency, type RenderStyle } from "@/lib/generation-settings";
-import { coldOpenWindow } from "@/lib/opening";
+import { coldOpenWindow, hasColdOpen, hasNarration } from "@/lib/opening";
 import type { Word } from "./types";
 import { FPS, type ClipProps } from "../../../remotion/props";
 import { canRenderWithFfmpeg, renderWithFfmpeg } from "./render-ffmpeg";
@@ -143,9 +143,9 @@ export function renderStyleOptions(style: RenderStyle, clip: { title: string; ho
   return {
     ...style,
     accent: captionHighlight,
-    hook: showTitle ? (opening === "narration" ? clip.title : hook) : null,
-    narrationText: opening === "narration" ? hook : undefined,
-    coldOpen: opening === "cold-open" ? coldOpenWindow(clip.end - clip.start, coldOpenStart) : undefined,
+    hook: showTitle ? (hasNarration(opening) ? clip.title : hook) : null,
+    narrationText: hasNarration(opening) ? hook : undefined,
+    coldOpen: hasColdOpen(opening) ? coldOpenWindow(clip.end - clip.start, coldOpenStart) : undefined,
   };
 }
 
@@ -160,11 +160,14 @@ export async function extractRenderSegment(source: string, outPath: string, star
 /** Returns the intro length so downstream audio effects stay on the original timeline. */
 export async function renderClip(opts: RenderOptions): Promise<number> {
   await mkdir(path.dirname(opts.outPath), { recursive: true });
-  if (opts.coldOpen) {
-    const { start, length, rawPath } = opts.coldOpen;
-    const videoSrc = rawPath ?? path.join(path.dirname(opts.outPath), `cold-open-${randomUUID()}.mp4`);
-    try {
+  const opening: Pick<ClipProps, "coldOpen" | "narration"> = {};
+  const temporary: string[] = [];
+  try {
+    if (opts.coldOpen) {
+      const { start, length, rawPath } = opts.coldOpen;
+      const videoSrc = rawPath ?? path.join(path.dirname(opts.outPath), `cold-open-${randomUUID()}.mp4`);
       if (!rawPath) {
+        temporary.push(videoSrc);
         await extractRenderSegment(opts.rawPath, videoSrc, start, length, opts.signal);
       }
       const frames = Math.max(1, Math.round(length * FPS));
@@ -174,25 +177,18 @@ export async function renderClip(opts: RenderOptions): Promise<number> {
       const cropTrack = opts.coldOpen.cropTrack === undefined
         ? (track && { ...track, track: track.track.map((point) => ({ ...point, t: point.t - start })) })
         : opts.coldOpen.cropTrack;
-      const coldOpen = { videoSrc, frames, words, cropTrack };
-      await renderClipMedia(opts, { coldOpen });
-      return frames / FPS;
-    } finally {
-      if (!rawPath) await rm(videoSrc, { force: true });
+      opening.coldOpen = { videoSrc, frames, words, cropTrack };
     }
-  }
-  if (!opts.narrationText?.trim()) {
-    await renderClipMedia(opts);
-    return 0;
-  }
-
-  const audioSrc = path.join(path.dirname(opts.outPath), `narration-${randomUUID()}.wav`);
-  try {
-    const intro = await synthesizeNarration(opts.narrationText, audioSrc);
-    await renderClipMedia(opts, { narration: { ...intro, audioSrc } });
-    return intro.frames / FPS;
+    if (opts.narrationText?.trim()) {
+      const audioSrc = path.join(path.dirname(opts.outPath), `narration-${randomUUID()}.wav`);
+      temporary.push(audioSrc);
+      const intro = await synthesizeNarration(opts.narrationText, audioSrc);
+      opening.narration = { ...intro, audioSrc };
+    }
+    await renderClipMedia(opts, opening);
+    return ((opening.coldOpen?.frames ?? 0) + (opening.narration?.frames ?? 0)) / FPS;
   } finally {
-    await rm(audioSrc, { force: true });
+    await Promise.all(temporary.map((file) => rm(file, { force: true })));
   }
 }
 

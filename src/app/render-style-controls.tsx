@@ -28,7 +28,7 @@ import {
 } from "@/lib/generation-settings";
 import { sliderValues } from "@/lib/slider-values";
 import { CLIP_FONTS, type ClipFont } from "@/lib/clip-fonts";
-import { coldOpenWindow } from "@/lib/opening";
+import { coldOpenWindow, hasColdOpen } from "@/lib/opening";
 import { cn } from "@/lib/utils";
 
 const TEMPLATES: { id: CaptionTemplate; name: string; description: string }[] = [
@@ -49,6 +49,7 @@ const SIZES: { id: CaptionSize; label: string }[] = [
 const OPENINGS: Record<OpeningMode, { label: string; description: string }> = {
   direct: { label: "Start on the action", description: "Play from the clip’s current start with its original sound." },
   "cold-open": { label: "Cold open", description: "Show a short moment from later in the clip, then return to the beginning." },
+  "cold-open-narration": { label: "Cold open + narration", description: "Play the teaser, narrate the hook, then start the full clip." },
   narration: { label: "Narration", description: "Play a spoken hook with subtitles before the clip. Split-screen footage plays in grayscale and slow motion." },
 };
 
@@ -185,14 +186,14 @@ export function RenderStyleControls({
   const titleToggleId = useId();
   const openingHelpId = useId();
   const titlePlacement = TITLE_PLACEMENT[value.titlePosition];
-  const cold = clipDuration && value.opening === "cold-open" ? coldOpenWindow(clipDuration, value.coldOpenStart) : null;
+  const cold = clipDuration && hasColdOpen(value.opening) ? coldOpenWindow(clipDuration, value.coldOpenStart) : null;
   return (
     <div className="flex flex-col gap-6">
       <fieldset className="rounded-xl border border-border p-4">
         <legend className="px-1 text-sm font-medium">Edit options</legend>
         <div className="grid gap-3">
           <Label>Opening</Label>
-          <div role="group" aria-label="Opening" aria-describedby={openingHelpId} className="grid gap-2 sm:grid-cols-3">
+          <div role="group" aria-label="Opening" aria-describedby={openingHelpId} className="grid grid-cols-2 gap-2">
             {OPENING_MODES.map((opening) => (
               <button type="button" key={opening} aria-pressed={value.opening === opening}
                 onClick={() => onChange({ opening })}

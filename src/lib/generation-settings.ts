@@ -12,7 +12,7 @@ export type CaptionSize = (typeof CAPTION_SIZES)[number];
 export const TITLE_FONT_SIZE = { sm: 44, md: 56, lg: 68 };
 
 export const TITLE_POSITIONS = ["top", "middle", "bottom"] as const;
-export const OPENING_MODES = ["direct", "cold-open", "narration"] as const;
+export const OPENING_MODES = ["direct", "cold-open", "narration", "cold-open-narration"] as const;
 export type OpeningMode = (typeof OPENING_MODES)[number];
 export type TitlePosition = (typeof TITLE_POSITIONS)[number];
 export const TITLE_PLACEMENT = {
