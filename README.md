@@ -117,8 +117,8 @@ background bed, auto-ducked under the speech.
 Choose **Caption font** and **Title font** separately in generation settings,
 presets, or a clip's edit dialog. Enable **Edit options → Narration** for a
 spoken English hook with subtitles over the dimmed opening frame. Split-screen
-plays a dimmed, slow-motion preview during narration. The full clip then plays
-from the beginning. The intro counts toward publishing duration limits.
+plays a dimmed, grayscale slow-motion preview during narration. The full clip
+then plays from the beginning in color. The intro counts toward publishing duration limits.
 Kokoro runs on the server's CPU. The first narration render downloads and
 caches its [quantized model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX)
 from Hugging Face. Narration uses the hook from the clip finder without an

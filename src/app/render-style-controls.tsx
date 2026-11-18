@@ -181,7 +181,7 @@ export function RenderStyleControls({
           <div className="grid gap-2">
             <Label htmlFor={narrationId}>Narration</Label>
             <p id={narrationHelpId} className="text-xs text-muted-foreground">
-              Read the hook aloud with subtitles before playback. Split-screen uses a slow-motion preview.
+              Read the hook aloud with subtitles before playback. Split-screen uses a grayscale, slow-motion preview.
             </p>
           </div>
           <Switch id={narrationId} aria-describedby={narrationHelpId}

@@ -82,7 +82,7 @@ function narrationVideo({ narration, splitScreen, durationSec }: ClipProps) {
   const sourceFrames = Math.ceil(frames * rate);
   // Keep the original clip, including its opening dialogue, after the silent teaser.
   return `,split[teaser][main];[teaser]trim=end_frame=${sourceFrames},setpts=(PTS-STARTPTS)/${rate},` +
-    `fps=${FPS},tpad=stop_mode=clone:stop=${frames},trim=end_frame=${frames},eq=brightness=-0.12[slow];` +
+    `fps=${FPS},tpad=stop_mode=clone:stop=${frames},trim=end_frame=${frames},hue=s=0,eq=brightness=-0.12[slow];` +
     `[slow][main]concat=n=2:v=1:a=0,fps=${FPS}`;
 }
 

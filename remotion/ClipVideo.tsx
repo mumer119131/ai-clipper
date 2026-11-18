@@ -321,7 +321,7 @@ export const ClipVideo: React.FC<ClipProps> = ({
       {narration && (
         <Sequence durationInFrames={narration.frames}>
           <Freeze frame={0} active={!slowIntro}>
-            <AbsoluteFill style={{ filter: slowIntro ? "brightness(0.78)" : "grayscale(1) brightness(0.65)" }}>
+            <AbsoluteFill style={{ filter: `grayscale(1) brightness(${slowIntro ? 0.78 : 0.65})` }}>
               <VideoLayer {...video} muted playbackRate={slowIntro ? splitIntroPlaybackRate(durationSec, narration.frames) : undefined} />
             </AbsoluteFill>
           </Freeze>
