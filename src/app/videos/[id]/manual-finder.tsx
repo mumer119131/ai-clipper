@@ -5,16 +5,8 @@ import { toast } from "sonner";
 import { ClipboardCheck, Copy, Loader2, Scissors, Sparkles, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { buildClipFinderParts, DEFAULT_PART_CHARS } from "@/lib/pipeline/manual";
+import { buildClipFinderParts, DEFAULT_PART_CHARS, type ClipFinderInput } from "@/lib/pipeline/manual";
 import { submitClipFinderOutput } from "./actions";
-
-type ClipFinder = {
-  title: string;
-  lines: string[];
-  minLength: number;
-  maxLength: number;
-  clipCount: number | "auto";
-};
 
 const STORAGE_KEY = "aiClipperPartChars";
 const MIN = 4_000;
@@ -27,7 +19,7 @@ export function ManualFinder({
   onLoaded,
 }: {
   videoId: string;
-  clipFinder: ClipFinder;
+  clipFinder: ClipFinderInput;
   onLoaded: () => void;
 }) {
   const [maxChars, setMaxChars] = useState(DEFAULT_PART_CHARS);

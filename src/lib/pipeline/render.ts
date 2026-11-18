@@ -1,12 +1,16 @@
-import os from "os";
+import { availableParallelism } from "node:os";
+import { randomUUID } from "node:crypto";
 import path from "path";
-import { mkdir } from "fs/promises";
+import { copyFile, mkdir, rm } from "fs/promises";
 import { bundle } from "@remotion/bundler";
 import { ensureBrowser, renderMedia, selectComposition } from "@remotion/renderer";
 import type { X264Preset } from "@remotion/renderer";
 import { STORAGE_DIR } from "./download";
 import { autoRenderConcurrency } from "@/lib/generation-settings";
 import type { Word } from "./types";
+import { FPS, type ClipProps } from "../../../remotion/props";
+import { canRenderWithFfmpeg, renderWithFfmpeg } from "./render-ffmpeg";
+import { synthesizeNarration } from "./narration";
 
 let bundled: Promise<string> | null = null;
 
@@ -26,12 +30,13 @@ const RENDER_CONCURRENCY_ENV = (() => {
   const env = Number(process.env.RENDER_CONCURRENCY);
   return Number.isFinite(env) && env >= 1 ? Math.floor(env) : null;
 })();
-const AUTO_CONCURRENCY = autoRenderConcurrency(os.cpus().length);
+const CPU_THREADS = availableParallelism();
+const AUTO_CONCURRENCY = autoRenderConcurrency(CPU_THREADS);
 
 function resolveConcurrency(setting?: number): { value: number; source: string } {
   if (RENDER_CONCURRENCY_ENV != null)
-    return { value: RENDER_CONCURRENCY_ENV, source: "env RENDER_CONCURRENCY" };
-  if (setting && setting >= 1) return { value: Math.floor(setting), source: "generate settings" };
+    return { value: Math.min(CPU_THREADS, RENDER_CONCURRENCY_ENV), source: "env RENDER_CONCURRENCY" };
+  if (setting && setting >= 1) return { value: Math.min(CPU_THREADS, Math.floor(setting)), source: "generate settings" };
   return { value: AUTO_CONCURRENCY, source: "auto" };
 }
 
@@ -94,24 +99,56 @@ export function renderedFilePath(videoId: string, clipId: string): string {
   return path.join(STORAGE_DIR, "videos", videoId, "renders", `${clipId}.mp4`);
 }
 
-export async function renderClip(opts: {
+type RenderOptions = {
+  rawPath: string;
   videoSrc: string;
   durationSec: number;
   hook: string | null;
+  narrationText?: string;
+  splitScreen?: ClipProps["splitScreen"];
   words: Word[];
-  template: string;
-  captionSize: string;
-  cropTrack: unknown | null;
-  cropMode: string;
+  template: ClipProps["template"];
+  captionSize: ClipProps["captionSize"];
+  captionColor: string;
+  captionFont: ClipProps["captionFont"];
+  accent: string;
+  titleColor: string;
+  titleBackground: string;
+  titleSize: ClipProps["titleSize"];
+  titlePosition?: ClipProps["titlePosition"];
+  titleFont: ClipProps["titleFont"];
+  cropTrack: ClipProps["cropTrack"];
+  cropMode: ClipProps["cropMode"];
+  cropFocus: number;
   watermark: string;
-  watermarkPosition: string;
-  watermarkSize: string;
+  watermarkPosition: ClipProps["watermarkPosition"];
+  watermarkSize: ClipProps["watermarkSize"];
   watermarkOpacity: number;
   /** Parallel frame workers; 0/undefined = machine-based auto (unless env set). */
   concurrency?: number;
   outPath: string;
   onProgress?: (progress: number) => void;
-}): Promise<void> {
+};
+
+/** Returns the intro length so downstream audio effects stay on the original timeline. */
+export async function renderClip(opts: RenderOptions): Promise<number> {
+  await mkdir(path.dirname(opts.outPath), { recursive: true });
+  if (!opts.narrationText?.trim()) {
+    await renderClipMedia(opts);
+    return 0;
+  }
+
+  const audioSrc = path.join(path.dirname(opts.outPath), `narration-${randomUUID()}.wav`);
+  try {
+    const intro = await synthesizeNarration(opts.narrationText, audioSrc);
+    await renderClipMedia(opts, { ...intro, audioSrc });
+    return intro.frames / FPS;
+  } finally {
+    await rm(audioSrc, { force: true });
+  }
+}
+
+async function renderClipMedia(opts: RenderOptions, narration?: ClipProps["narration"]): Promise<void> {
   const {
     videoSrc,
     durationSec,
@@ -119,8 +156,17 @@ export async function renderClip(opts: {
     words,
     template,
     captionSize,
+    captionColor,
+    captionFont,
+    accent,
+    titleColor,
+    titleBackground,
+    titleSize,
+    titlePosition,
+    titleFont,
     cropTrack,
     cropMode,
+    cropFocus,
     watermark,
     watermarkPosition,
     watermarkSize,
@@ -130,48 +176,80 @@ export async function renderClip(opts: {
   } = opts;
 
   const { value: concurrency, source: concurrencySource } = resolveConcurrency(opts.concurrency);
-  logRenderConfigOnce(concurrency, concurrencySource);
-  await ensureBrowser();
-  const serveUrl = await getServeUrl();
-
-  const inputProps = {
+  const inputProps: ClipProps = {
     videoSrc,
     durationSec,
     hook,
     words,
-    accent: "#EC4899",
+    accent,
+    captionColor,
+    captionFont,
+    titleColor,
+    titleBackground,
+    titleSize,
+    titlePosition,
+    titleFont,
+    ...(narration && { narration }),
+    splitScreen: opts.splitScreen,
     showProgressBar: true,
     template,
     captionSize,
     cropTrack,
     cropMode,
+    cropFocus,
     watermark,
     watermarkPosition,
     watermarkSize,
     watermarkOpacity,
   };
+  if (RENDER_HW_ACCEL !== "required" && await canRenderWithFfmpeg(template)) {
+    const threads = concurrencySource === "auto" ? Math.min(CPU_THREADS, 4) : concurrency;
+    const started = Date.now();
+    try {
+      await renderWithFfmpeg(inputProps, opts.rawPath, outPath, threads, onProgress);
+      console.info(`[render] FFmpeg finished ${durationSec.toFixed(1)}s of video in ${((Date.now() - started) / 1000).toFixed(1)}s (${threads} threads)`);
+      return;
+    } catch (error) {
+      const detail = (error as { stderr?: string }).stderr?.trim().split("\n").slice(-5).join("\n");
+      console.warn("[render] FFmpeg render failed. Retrying with Remotion.", detail || (error as Error).name);
+      await rm(outPath, { force: true });
+      onProgress?.(0);
+    }
+  }
 
+  logRenderConfigOnce(concurrency, concurrencySource);
+  await ensureBrowser();
+  const serveUrl = await getServeUrl();
   const chromiumOptions = RENDER_GL ? { gl: RENDER_GL } : undefined;
-  const composition = await selectComposition({ serveUrl, id: "Clip", inputProps, chromiumOptions });
-  await mkdir(path.dirname(outPath), { recursive: true });
+  const introAsset = narration ? path.basename(narration.audioSrc) : null;
+  const introPublicPath = introAsset ? path.join(serveUrl, "public", introAsset) : null;
+  try {
+    if (narration && introAsset && introPublicPath) {
+      await copyFile(narration.audioSrc, introPublicPath);
+      inputProps.narration = { ...narration, audioSrc: introAsset };
+    }
+    const composition = await selectComposition({ serveUrl, id: "Clip", inputProps, chromiumOptions });
 
-  let lastReported = -1;
-  await renderMedia({
-    composition,
-    serveUrl,
-    codec: "h264",
-    outputLocation: outPath,
-    inputProps,
-    concurrency,
-    x264Preset: RENDER_X264_PRESET,
-    hardwareAcceleration: RENDER_HW_ACCEL,
-    chromiumOptions,
-    onProgress: ({ progress }) => {
-      const pct = Math.floor(progress * 20) / 20; // report in 5% steps
-      if (pct > lastReported) {
-        lastReported = pct;
-        onProgress?.(progress);
-      }
-    },
-  });
+    let lastReported = -1;
+    await renderMedia({
+      composition,
+      serveUrl,
+      codec: "h264",
+      outputLocation: outPath,
+      inputProps,
+      concurrency,
+      x264Preset: RENDER_X264_PRESET,
+      hardwareAcceleration: RENDER_HW_ACCEL,
+      chromiumOptions,
+      onProgress: ({ progress }) => {
+        const pct = Math.floor(progress * 20) / 20; // report in 5% steps
+        if (pct > lastReported) {
+          lastReported = pct;
+          onProgress?.(progress);
+        }
+      },
+    });
+  } finally {
+    if (introPublicPath) await rm(introPublicPath, { force: true });
+  }
 }

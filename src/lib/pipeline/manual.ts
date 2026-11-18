@@ -7,18 +7,20 @@ import {
 } from "./clip-bounds";
 import type { GenerationSettings } from "@/lib/generation-settings";
 import type { ClipSpec, Segment } from "./types";
+import { editorialPrompt, type EditorialContext } from "./editorial-context";
+import { NARRATION_INSTRUCTION } from "./narration-prompt";
 
 /** Default per-part input budget (characters) for the chunked prompt. */
 export const DEFAULT_PART_CHARS = 12_000;
 const MIN_PART_CHARS = 3_000;
 
-export type ClipFinderInput = {
-  title: string;
+export type ClipFinderInput = EditorialContext & {
   /** Pre-rendered, index-numbered transcript lines (see renderTranscriptLines). */
   lines: string[];
   minLength: number;
   maxLength: number;
   clipCount: number | "auto";
+  narration: boolean;
 };
 
 /** Render segments into the numbered, timestamped lines the prompt references. */
@@ -28,13 +30,14 @@ export function renderTranscriptLines(segments: Segment[]): string[] {
 
 /** The task description (everything except the transcript and the JSON spec). */
 function taskInstructions(input: ClipFinderInput): string {
-  const { title, minLength, maxLength, clipCount } = input;
+  const { minLength, maxLength, clipCount } = input;
   const countLine =
     clipCount === "auto"
       ? `Pick every genuinely strong moment — scale the count to the video's length, since a longer video naturally yields more clips. Use your judgment; never force weak or repetitive moments just to hit a number.`
       : `Pick exactly ${clipCount} — the strongest moments.`;
   return [
-    `You are a short-form video editor working on the transcript of "${title}". Each line is numbered [index] and timestamped.`,
+    "You are a short-form video editor. Each transcript line is numbered [index] and timestamped.",
+    ...editorialPrompt(input),
     ``,
     `Find the moments worth clipping into ${minLength}-${maxLength} second vertical clips (funny exchanges, emotional beats, hot takes, surprising facts, great stories, strong advice). ${countLine}`,
     ``,
@@ -44,12 +47,14 @@ function taskInstructions(input: ClipFinderInput): string {
     `- Aim for ${minLength}-${maxLength} seconds of talk time; prefer complete thoughts, and lean longer when the moment sustains it.`,
     `- Skip sponsor reads, intros, housekeeping, and low-energy rambling.`,
     `- Avoid near-duplicates; favor variety of category.`,
+    "Keep the setup and payoff together. Write the title, hook, description, and hashtags about what the chosen clip supports.",
   ].join("\n");
 }
 
 /** The strict-JSON output spec the AI must answer with (goes in the last part). */
-function outputSpec(): string {
+function outputSpec(narration: boolean): string {
   return [
+    ...(narration ? [NARRATION_INSTRUCTION] : []),
     `Respond with ONLY a JSON object in exactly this shape — no prose, no markdown fences:`,
     `{`,
     `  "clips": [`,
@@ -86,7 +91,7 @@ export function buildClipFinderParts(
   maxCharsPerPart: number = DEFAULT_PART_CHARS,
 ): string[] {
   const task = taskInstructions(input);
-  const spec = outputSpec();
+  const spec = outputSpec(input.narration);
 
   const single = [task, ``, spec, ``, `Transcript:`, ...input.lines].join("\n");
   const max = Math.max(MIN_PART_CHARS, Math.floor(maxCharsPerPart) || DEFAULT_PART_CHARS);
@@ -153,16 +158,17 @@ export function buildClipFinderParts(
  */
 export function buildClipFinderPrompt(
   segments: Segment[],
-  video: { title: string },
+  video: EditorialContext,
   settings: GenerationSettings,
 ): string {
   return buildClipFinderParts(
     {
-      title: video.title,
+      ...video,
       lines: renderTranscriptLines(segments),
       minLength: settings.minLength,
       maxLength: settings.maxLength,
       clipCount: settings.clipCount,
+      narration: settings.narration,
     },
     Number.POSITIVE_INFINITY,
   )[0];

@@ -8,66 +8,87 @@ import {
 import { ProvidersManager } from "./providers-manager";
 import { YoutubeConnect } from "./youtube-connect";
 import { TiktokConnect } from "./tiktok-connect";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { AudioLines, CheckCircle2, MonitorPlay, XCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getCreatorChannels } from "@/lib/creator-channels";
+import { ChannelSettings } from "./channel-settings";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage() {
-  const [providers, checks, ytAccount, ttAccount] = await Promise.all([
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ youtube?: string; tiktok?: string }> }) {
+  const { active } = await getCreatorChannels();
+  const [providers, checks, ytAccount, ttAccount, query] = await Promise.all([
     db.aiProvider.findMany({ orderBy: { createdAt: "asc" } }),
     runSystemChecks(),
-    getConnectedAccount(),
-    getTiktokAccount(),
+    getConnectedAccount(active.id),
+    getTiktokAccount(active.id),
+    searchParams,
   ]);
   const ytConfigured = isYoutubeConfigured();
   const ttConfigured = isTiktokConfigured();
 
   // Never send encrypted keys to the client — only whether one exists
   const safeProviders = providers.map(({ apiKey, ...p }) => ({ ...p, hasKey: Boolean(apiKey) }));
+  const oauthStatus = query.youtube ?? query.tiktok;
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8 md:px-8 md:py-12">
+    <div className="workspace-page">
       <header className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Configure the AI models that find your highlights, and check system dependencies.
+        <h1 className="workspace-title">Settings</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Manage AI providers, publishing accounts, and the tools on this machine.
         </p>
       </header>
 
-      <ProvidersManager providers={safeProviders} />
+      <ChannelSettings key={active.id} channel={active} />
 
-      <Card className="mt-8">
-        <CardHeader>
-          <CardTitle>YouTube publishing</CardTitle>
-          <CardDescription>Connect a channel to publish rendered clips directly.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <YoutubeConnect
-            configured={ytConfigured}
-            connected={Boolean(ytAccount)}
-            channelTitle={ytAccount?.channelTitle ?? null}
-          />
-        </CardContent>
-      </Card>
+      <section aria-labelledby="publishing-settings" className="mt-8 space-y-4">
+        <h2 id="publishing-settings" className="text-xl font-semibold tracking-tight">Publishing for {active.name}</h2>
+        {oauthStatus === "already-linked" && <p role="alert" className="text-sm text-destructive">This account is connected to another creator channel.</p>}
+        {oauthStatus && !["connected", "already-linked"].includes(oauthStatus) && (
+          <p role="status" className="text-sm text-muted-foreground">The connection wasn’t completed. Start again from this channel.</p>
+        )}
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card className="rounded-2xl border border-border ring-0 [--card-spacing:--spacing(5)]">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MonitorPlay className="size-4 text-destructive" aria-hidden /> YouTube
+              </CardTitle>
+              <CardDescription>Upload or schedule clips on a connected channel.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <YoutubeConnect
+                creatorChannelId={active.id}
+                configured={ytConfigured}
+                connected={Boolean(ytAccount)}
+                channelTitle={ytAccount?.channelTitle ?? null}
+              />
+            </CardContent>
+          </Card>
+          <Card className="rounded-2xl border border-border ring-0 [--card-spacing:--spacing(5)]">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <AudioLines className="size-4 text-primary" aria-hidden /> TikTok
+              </CardTitle>
+              <CardDescription>Send clips directly to a connected account.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <TiktokConnect
+                creatorChannelId={active.id}
+                configured={ttConfigured}
+                connected={Boolean(ttAccount)}
+                displayName={ttAccount?.displayName ?? null}
+              />
+            </CardContent>
+          </Card>
+        </div>
+      </section>
 
-      <Card className="mt-8">
-        <CardHeader>
-          <CardTitle>TikTok publishing</CardTitle>
-          <CardDescription>Connect an account to post rendered clips directly.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <TiktokConnect
-            configured={ttConfigured}
-            connected={Boolean(ttAccount)}
-            displayName={ttAccount?.displayName ?? null}
-          />
-        </CardContent>
-      </Card>
+      <div className="mt-8"><ProvidersManager providers={safeProviders} /></div>
 
-      <Card className="mt-8">
+      <Card className="mt-8 rounded-2xl border border-border ring-0 [--card-spacing:--spacing(5)]">
         <CardHeader>
-          <CardTitle>System dependencies</CardTitle>
+          <h2 className="text-lg font-semibold tracking-tight">System dependencies</h2>
           <CardDescription>Tools the pipeline needs on this machine.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
@@ -83,7 +104,7 @@ export default async function SettingsPage() {
               )}
               <div className="min-w-0">
                 <p className="text-sm font-medium">{check.name}</p>
-                <p className="truncate text-xs text-muted-foreground">{check.detail}</p>
+                <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{check.detail}</p>
               </div>
             </div>
           ))}

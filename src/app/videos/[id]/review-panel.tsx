@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Check, CheckCheck, Clapperboard, Loader2, Scissors, TriangleAlert, X } from "lucide-react";
+import { Check, CheckCheck, Clapperboard, ExternalLink, Loader2, Scissors, SlidersHorizontal, TriangleAlert, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -32,6 +32,7 @@ export type ReviewClip = {
   end: number;
   status: string;
   excerpt: string;
+  hasStyleOverride: boolean;
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -42,6 +43,13 @@ const CATEGORY_COLORS: Record<string, string> = {
   surprising: "bg-success/15 text-success",
 };
 
+const reviewFilters = [
+  { value: "all", label: "All" },
+  { value: "suggested", label: "To review" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+] as const;
+
 function fmt(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
@@ -50,21 +58,30 @@ function fmt(seconds: number): string {
 
 export function ReviewPanel({
   videoId,
+  sourceUrl,
   clips,
   onChanged,
+  onEditStyle,
+  onEditProjectStyle,
 }: {
   videoId: string;
+  sourceUrl: string | null;
   clips: ReviewClip[];
   onChanged: () => void;
+  onEditStyle: (clipId: string) => void;
+  onEditProjectStyle: () => void;
 }) {
   const [pending, startTransition] = useTransition();
   const [trimClip, setTrimClip] = useState<ReviewClip | null>(null);
   const [confirmRender, setConfirmRender] = useState(false);
+  const [filter, setFilter] = useState<(typeof reviewFilters)[number]["value"]>("all");
 
   const approvedClips = clips.filter((c) => c.status === "approved");
   const approved = approvedClips.length;
   const approvedSeconds = approvedClips.reduce((sum, c) => sum + (c.end - c.start), 0);
   const heavy = approved >= HEAVY_RENDER_COUNT;
+  const visible = filter === "all" ? clips : clips.filter((clip) => clip.status === filter);
+  const remaining = clips.filter((clip) => clip.status === "suggested").length;
 
   function toggle(clip: ReviewClip, approve: boolean) {
     startTransition(async () => {
@@ -91,19 +108,30 @@ export function ReviewPanel({
   }
 
   return (
-    <section className="mt-8" aria-label="Review suggested clips">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <Clapperboard className="size-5 text-primary" aria-hidden />
-          Review suggestions
-        </h2>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={onApproveAll} disabled={pending}>
-            <CheckCheck className="size-4" aria-hidden />
-            Approve all
+    <section className="mt-8" aria-labelledby="review-heading">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="review-heading" className="text-xl font-semibold tracking-tight">Review suggestions</h2>
+          <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
+            {approved} approved · {remaining} to review
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" className="min-h-11 px-3" onClick={onEditProjectStyle} disabled={pending}>
+            <SlidersHorizontal className="size-4" aria-hidden />
+            Project style
           </Button>
           <Button
-            size="sm"
+            variant="outline"
+            className="min-h-11 px-3"
+            onClick={onApproveAll}
+            disabled={pending || remaining === 0}
+          >
+            <CheckCheck className="size-4" aria-hidden />
+            Approve remaining
+          </Button>
+          <Button
+            className="min-h-11 px-3"
             onClick={() => setConfirmRender(true)}
             disabled={pending || approved === 0}
           >
@@ -117,25 +145,49 @@ export function ReviewPanel({
         </div>
       </div>
 
+      <div role="group" aria-label="Filter clip suggestions" className="mb-4 flex flex-wrap gap-2">
+        {reviewFilters.map((option) => (
+          <Button
+            key={option.value}
+            variant={filter === option.value ? "secondary" : "ghost"}
+            aria-pressed={filter === option.value}
+            className="min-h-11 px-3 text-sm"
+            onClick={() => setFilter(option.value)}
+          >
+            {option.label}
+          </Button>
+        ))}
+      </div>
+
+      {visible.length === 0 && (
+        <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No clips in this view.</p>
+      )}
       <div className="flex flex-col gap-3">
-        {clips.map((clip) => {
+        {visible.map((clip) => {
           const isApproved = clip.status === "approved";
           const isRejected = clip.status === "rejected";
+          const sourceAtClip = sourceUrl ? new URL(sourceUrl) : null;
+          sourceAtClip?.searchParams.set("t", `${Math.floor(clip.start)}s`);
           return (
             <Card
               key={clip.id}
               className={cn(
-                "py-0 transition-opacity",
-                isRejected && "opacity-50",
-                isApproved && "border-success/40",
+                "rounded-2xl border border-border py-0 ring-0",
+                isRejected && "bg-card/60",
+                isApproved && "border-success/35",
               )}
             >
-              <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start">
+              <CardContent className="flex flex-col gap-4 p-4 lg:flex-row lg:items-start lg:p-5">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium">{clip.title}</p>
-                    <Badge className="bg-primary/15 text-primary tabular-nums">
-                      {Math.round(clip.score)}
+                    <h3 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">{clip.title}</h3>
+                    {(isApproved || isRejected) && (
+                      <Badge className={isApproved ? "bg-success/12 text-success" : "bg-muted text-muted-foreground"}>
+                        {isApproved ? "Approved" : "Rejected"}
+                      </Badge>
+                    )}
+                    <Badge className="bg-primary/12 text-primary tabular-nums">
+                      {Math.round(clip.score)} AI score
                     </Badge>
                     {clip.category && (
                       <Badge
@@ -145,25 +197,49 @@ export function ReviewPanel({
                       </Badge>
                     )}
                   </div>
-                  <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground">
+                    <span>
                     {fmt(clip.start)} – {fmt(clip.end)} · {Math.round(clip.end - clip.start)}s
-                  </p>
+                    </span>
+                    {sourceAtClip && (
+                      <a
+                        href={sourceAtClip.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        aria-label={`Watch the source at ${fmt(clip.start)}`}
+                      >
+                        Watch source <ExternalLink className="size-3.5" aria-hidden />
+                      </a>
+                    )}
+                  </div>
                   {clip.excerpt && (
-                    <p className="mt-2 line-clamp-2 text-sm italic text-muted-foreground">
+                    <blockquote className="mt-3 border-l-2 border-primary/35 pl-3 text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">
                       “{clip.excerpt}”
-                    </p>
+                    </blockquote>
                   )}
                   {clip.reason && (
-                    <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
+                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
                       {clip.reason}
                     </p>
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <Button
+                    variant={clip.hasStyleOverride ? "secondary" : "ghost"}
+                    size="sm"
+                    className="min-h-11 px-3"
+                    onClick={() => onEditStyle(clip.id)}
+                    disabled={pending}
+                  >
+                    <SlidersHorizontal className="size-4" aria-hidden />
+                    {clip.hasStyleOverride ? "Custom style" : "Style"}
+                  </Button>
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="min-h-11 px-3"
                     onClick={() => setTrimClip(clip)}
                     title="Trim clip"
                   >
@@ -173,6 +249,7 @@ export function ReviewPanel({
                   <Button
                     variant={isApproved ? "default" : "secondary"}
                     size="sm"
+                    className="min-h-11 px-3"
                     onClick={() => toggle(clip, true)}
                     disabled={pending || isApproved}
                     aria-pressed={isApproved}
@@ -186,7 +263,7 @@ export function ReviewPanel({
                     onClick={() => toggle(clip, false)}
                     disabled={pending || isRejected}
                     title="Reject"
-                    className="text-destructive hover:text-destructive"
+                    className="min-h-11 min-w-11 px-2 text-destructive hover:text-destructive"
                   >
                     <X className="size-4" aria-hidden />
                     <span className="sr-only">Reject</span>

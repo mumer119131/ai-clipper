@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { encrypt } from "@/lib/crypto";
 import { PROVIDER_PRESETS, testProvider, type ProviderKind } from "@/lib/ai/providers";
+import { fetchOpenRouterFreeModels } from "@/lib/ai/openrouter-catalog";
 
 export type ActionResult = { ok: boolean; message: string };
 
@@ -19,7 +20,7 @@ type ProviderInput = {
 
 function validate(input: ProviderInput): string | null {
   if (!input.name.trim()) return "Name is required.";
-  if (!PROVIDER_PRESETS[input.kind]) return "Unknown provider type.";
+  if (!Object.hasOwn(PROVIDER_PRESETS, input.kind)) return "Unknown provider type.";
   if (!input.model.trim()) return "Model is required.";
   if (input.baseUrl && !/^https?:\/\//.test(input.baseUrl)) return "Base URL must start with http(s)://";
   return null;
@@ -34,37 +35,34 @@ export async function saveProvider(input: ProviderInput): Promise<ActionResult> 
     name: input.name.trim(),
     kind: input.kind,
     model: input.model.trim(),
-    baseUrl: input.baseUrl?.trim() || null,
+    baseUrl: input.kind === "openrouter" ? null : input.baseUrl?.trim() || null,
     isDefault: input.isDefault,
   };
 
-  if (input.isDefault) {
-    await db.aiProvider.updateMany({ data: { isDefault: false } });
-  }
+  const apiKey = input.apiKey?.trim();
+  const result = await db.$transaction(async (tx) => {
+    const existing = input.id ? await tx.aiProvider.findUnique({ where: { id: input.id } }) : null;
+    if (input.id && !existing) return { ok: false, message: "Provider not found." };
 
-  if (input.id) {
-    await db.aiProvider.update({
-      where: { id: input.id },
-      data: {
-        ...data,
-        // Only overwrite the stored key when a new one was typed
-        ...(input.apiKey ? { apiKey: encrypt(input.apiKey) } : {}),
-      },
-    });
-  } else {
-    if (needsKey && !input.apiKey) return { ok: false, message: "API key is required for this provider." };
-    const count = await db.aiProvider.count();
-    await db.aiProvider.create({
-      data: {
-        ...data,
-        apiKey: input.apiKey ? encrypt(input.apiKey) : null,
-        isDefault: input.isDefault || count === 0, // first provider becomes default
-      },
-    });
-  }
+    const storedKey = existing?.kind === input.kind ? existing.apiKey : null;
+    if (needsKey && !apiKey && !storedKey) {
+      return { ok: false, message: "API key is required for this provider." };
+    }
+    const encryptedKey = needsKey ? (apiKey ? encrypt(apiKey) : storedKey) : null;
+    const isDefault = data.isDefault || (!existing && (await tx.aiProvider.count()) === 0);
+    if (isDefault) await tx.aiProvider.updateMany({ data: { isDefault: false } });
 
-  revalidatePath("/settings");
-  return { ok: true, message: "Provider saved." };
+    const values = { ...data, apiKey: encryptedKey, isDefault };
+    if (existing) {
+      await tx.aiProvider.update({ where: { id: existing.id }, data: values });
+    } else {
+      await tx.aiProvider.create({ data: values });
+    }
+    return { ok: true, message: "Provider saved." };
+  });
+
+  if (result.ok) revalidatePath("/settings");
+  return result;
 }
 
 export async function deleteProvider(id: string): Promise<ActionResult> {
@@ -88,4 +86,12 @@ export async function testProviderAction(id: string): Promise<ActionResult> {
   const provider = await db.aiProvider.findUnique({ where: { id } });
   if (!provider) return { ok: false, message: "Provider not found." };
   return testProvider(provider);
+}
+
+export async function listOpenRouterFreeModels() {
+  try {
+    return { ok: true as const, models: await fetchOpenRouterFreeModels() };
+  } catch {
+    return { ok: false as const, message: "Couldn’t load OpenRouter’s free models." };
+  }
 }

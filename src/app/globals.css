@@ -2,12 +2,34 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+@font-face {
+  font-family: "Clip Inter";
+  src: url("/fonts/Inter.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Clip Barlow Condensed";
+  src: url("/fonts/BarlowCondensed-ExtraBold.ttf") format("truetype");
+  font-weight: 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Clip Archivo Black";
+  src: url("/fonts/ArchivoBlack-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Clip DM Serif Text";
+  src: url("/fonts/DMSerifText-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
 @custom-variant dark (&:is(.dark *));
 
-/*
- * AI Clipper design system — "Soft UI Evolution", dark-first cinematic.
- * Palette: slate #0F172A bg, pink #EC4899 primary, blue #2563EB accent.
- */
 :root {
   --radius: 0.625rem;
 
@@ -103,12 +125,11 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --font-sans: var(--font-sans);
+  --font-sans: var(--studio-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  /* Soft UI Evolution: soft layered shadows, clearer than neumorphism */
-  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -8px rgba(0, 0, 0, 0.45);
-  --shadow-glow: 0 0 0 1px rgba(236, 72, 153, 0.25), 0 4px 24px -4px rgba(236, 72, 153, 0.35);
+  --shadow-soft: 0 12px 32px -16px rgb(0 0 0 / 0.48);
+  --shadow-glow: 0 0 0 1px color-mix(in srgb, var(--primary) 28%, transparent);
   --font-heading: var(--font-sans);
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
@@ -131,11 +152,38 @@
   [role="button"] {
     cursor: pointer;
   }
+  button:disabled {
+    cursor: default;
+  }
   ::selection {
     background: color-mix(in oklab, var(--primary) 35%, transparent);
   }
   html {
     @apply font-sans;
+  }
+}
+
+@layer components {
+  .workspace-page {
+    @apply mx-auto w-full max-w-[1280px] px-4 py-7 sm:px-8 sm:py-10 xl:px-12 xl:py-12;
+  }
+
+  .workspace-title {
+    @apply text-3xl font-semibold leading-[1.12] tracking-[-0.045em] sm:text-4xl;
+  }
+
+  .import-surface {
+    background:
+      radial-gradient(ellipse at 85% 18%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 58%),
+      var(--card);
+  }
+
+  .preview-grid {
+    background-image:
+      linear-gradient(to right, var(--border) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: radial-gradient(ellipse at center, black 25%, transparent 74%);
   }
 }
 
@@ -158,52 +206,44 @@
   }
 }
 
-/*
- ---break---
- */
-
-/*
- * AI Clipper runs dark-only ("dark" class is set on <html> in layout.tsx).
- * This block is the design system: Soft UI Evolution — slate #0F172A bg,
- * pink #EC4899 primary, blue #2563EB info accent.
- */
 .dark {
+  color-scheme: dark;
   --radius: 0.75rem;
 
-  --background: #0f172a;
-  --foreground: #f8fafc;
-  --card: #16203a;
-  --card-foreground: #f8fafc;
-  --popover: #16203a;
-  --popover-foreground: #f8fafc;
-  --primary: #ec4899;
-  --primary-foreground: #ffffff;
-  --secondary: #1e293b;
-  --secondary-foreground: #e2e8f0;
-  --muted: #1e2a45;
-  --muted-foreground: #94a3b8;
-  --accent: #1e2a45;
-  --accent-foreground: #f8fafc;
-  --info: #2563eb;
-  --info-foreground: #ffffff;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --success: #10b981;
-  --warning: #f59e0b;
-  --border: rgba(255, 255, 255, 0.08);
-  --input: rgba(255, 255, 255, 0.12);
-  --ring: #ec4899;
-  --chart-1: #ec4899;
-  --chart-2: #2563eb;
-  --chart-3: #10b981;
-  --chart-4: #f59e0b;
-  --chart-5: #8b5cf6;
-  --sidebar: #0b1222;
-  --sidebar-foreground: #e2e8f0;
-  --sidebar-primary: #ec4899;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1e2a45;
-  --sidebar-accent-foreground: #f8fafc;
-  --sidebar-border: rgba(255, 255, 255, 0.06);
-  --sidebar-ring: #ec4899;
+  --background: #101016;
+  --foreground: #f4f1fa;
+  --card: #191922;
+  --card-foreground: #f4f1fa;
+  --popover: #20202c;
+  --popover-foreground: #f4f1fa;
+  --primary: #c4afff;
+  --primary-foreground: #1d1431;
+  --secondary: #292837;
+  --secondary-foreground: #efebf8;
+  --muted: #23232e;
+  --muted-foreground: #aaa9bb;
+  --accent: #302842;
+  --accent-foreground: #efe6ff;
+  --info: #a8baff;
+  --info-foreground: #161e3a;
+  --destructive: #ff929e;
+  --destructive-foreground: #2a141b;
+  --success: #83dbad;
+  --warning: #f4ca84;
+  --border: #30303d;
+  --input: #444354;
+  --ring: #c4afff;
+  --chart-1: #c4afff;
+  --chart-2: #a8baff;
+  --chart-3: #83dbad;
+  --chart-4: #f4ca84;
+  --chart-5: #f7a7df;
+  --sidebar: #13131b;
+  --sidebar-foreground: #f4f1fa;
+  --sidebar-primary: #c4afff;
+  --sidebar-primary-foreground: #1d1431;
+  --sidebar-accent: #292238;
+  --sidebar-accent-foreground: #e1d4ff;
+  --sidebar-border: #282834;
+  --sidebar-ring: #c4afff;
 }

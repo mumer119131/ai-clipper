@@ -1,6 +1,7 @@
 import type { LanguageModel } from "ai";
 import { z } from "zod";
 import { generateStructured } from "./structured";
+import { editorialPrompt, type EditorialContext } from "./editorial-context";
 
 const schema = z.object({
   title: z.string().default("").describe("Catchy YouTube title, <= 100 chars, no clickbait caps"),
@@ -19,6 +20,7 @@ export type YoutubeMeta = { title: string; description: string };
 export async function generateYoutubeMeta(opts: {
   model: LanguageModel;
   local?: boolean;
+  context: EditorialContext;
   clipTitle: string;
   hook: string | null;
   reason: string | null;
@@ -26,7 +28,7 @@ export async function generateYoutubeMeta(opts: {
   hashtags: string[];
   excerpt: string;
 }): Promise<YoutubeMeta> {
-  const { model, local, clipTitle, hook, reason, category, hashtags, excerpt } = opts;
+  const { model, local, context, clipTitle, hook, reason, category, hashtags, excerpt } = opts;
 
   const object = await generateStructured({
     model,
@@ -34,12 +36,14 @@ export async function generateYoutubeMeta(opts: {
     schema,
     prompt: [
       `Write the YouTube Shorts title and description for this clip.`,
+      ...editorialPrompt(context),
       ``,
       `Working title: ${clipTitle}`,
       hook ? `Hook: ${hook}` : "",
       category ? `Vibe: ${category}` : "",
       reason ? `Why it works: ${reason}` : "",
       `What's said: "${excerpt}"`,
+      "Treat the working title, hook, and reason as suggestions. Ground all factual claims and attributions in the excerpt.",
       ``,
       `Title: punchy and curiosity-driven, at most 100 characters, one emoji is fine, no ALL CAPS clickbait.`,
       `Description: 2-4 short sentences that hook the viewer and set up the moment, then a blank line, then 3-6 relevant hashtags.`,

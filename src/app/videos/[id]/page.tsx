@@ -2,70 +2,77 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { formatDuration } from "@/lib/ytdlp";
+import { formatDuration } from "@/lib/utils";
+import { isYoutubeUrl } from "@/lib/ytdlp";
 import { buildVideoPayload } from "@/lib/video-payload";
 import { listMusicTracks } from "@/lib/pipeline/music";
 import { getConnectedAccount } from "@/lib/youtube";
 import { getConnectedAccount as getTiktokAccount } from "@/lib/tiktok";
-import { Badge } from "@/components/ui/badge";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ExternalLink, Film } from "lucide-react";
 import { PipelineView } from "./pipeline-view";
 
 export const dynamic = "force-dynamic";
 
-const STATUS_STYLES: Record<string, string> = {
-  processing: "bg-info/15 text-info",
-  review: "bg-warning/15 text-warning",
-  ready: "bg-success/15 text-success",
-  failed: "bg-destructive/15 text-destructive",
-  pending: "bg-muted text-muted-foreground",
-};
-
 export default async function VideoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [video, initial, youtubeConnected, tiktokConnected, musicTracks] = await Promise.all([
-    db.video.findUnique({ where: { id } }),
+  const [video, initial, musicTracks] = await Promise.all([
+    db.video.findUnique({ where: { id }, include: { creatorChannel: true } }),
     buildVideoPayload(id),
-    getConnectedAccount().then(Boolean),
-    getTiktokAccount().then(Boolean),
     listMusicTracks(),
   ]);
   if (!video || !initial) notFound();
+  const [youtubeAccount, tiktokConnected] = await Promise.all([
+    getConnectedAccount(video.creatorChannelId), getTiktokAccount(video.creatorChannelId).then(Boolean),
+  ]);
+  const sourceUrl = isYoutubeUrl(video.url) ? video.url : null;
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8 md:px-8 md:py-12">
+    <div className="workspace-page">
       <Link
         href="/library"
-        className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
       >
         <ArrowLeft className="size-4" aria-hidden />
-        Library
+        Back to library
       </Link>
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        {video.thumbnail && (
-          <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-xl shadow-soft sm:w-64">
-            <Image src={video.thumbnail} alt="" fill sizes="256px" className="object-cover" unoptimized />
-          </div>
-        )}
+      <header className="flex min-w-0 items-center gap-3 sm:gap-6">
+        <div className="relative flex aspect-video w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-card sm:w-52 sm:rounded-2xl">
+          {video.thumbnail ? (
+            <Image src={video.thumbnail} alt="" fill sizes="(max-width: 639px) 80px, 208px" className="object-cover" unoptimized />
+          ) : <Film className="size-7 text-muted-foreground" aria-hidden />}
+        </div>
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold leading-snug">{video.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <h1 className="workspace-title text-2xl [overflow-wrap:anywhere] sm:text-4xl">{video.title}</h1>
+          <p className="mt-2 text-sm font-medium text-primary">{video.creatorChannel.name}</p>
+          <p className="mt-2 text-sm text-muted-foreground">
             {video.channel ? `${video.channel} · ` : ""}
             <span className="tabular-nums">{formatDuration(video.duration)}</span>
           </p>
-          <Badge className={`mt-3 ${STATUS_STYLES[video.status] ?? STATUS_STYLES.pending}`}>
-            {video.status}
-          </Badge>
+          {sourceUrl && (
+            <a
+              href={sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+            >
+              Open source video <ExternalLink className="size-3.5" aria-hidden />
+            </a>
+          )}
         </div>
-      </div>
+      </header>
 
       <PipelineView
         videoId={video.id}
+        sourceUrl={sourceUrl}
         initial={initial}
-        youtubeConnected={youtubeConnected}
+        youtubeConnected={Boolean(youtubeAccount?.channelId)}
+        youtubeSchedule={youtubeAccount?.channelId
+          ? { channelId: youtubeAccount.channelId, channelTitle: youtubeAccount.channelTitle }
+          : null}
         tiktokConnected={tiktokConnected}
         musicTracks={musicTracks}
+        manualDestinations={video.creatorChannel}
       />
     </div>
   );

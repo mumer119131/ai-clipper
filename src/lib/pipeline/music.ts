@@ -47,8 +47,9 @@ export async function resolveMusicTrack(choice: string): Promise<string | null> 
  * the music automatically dips whenever someone speaks. Video stream is
  * copied untouched. Replaces the input file in place.
  */
-export async function mixMusicInPlace(videoPath: string, musicPath: string): Promise<void> {
+export async function mixMusicInPlace(videoPath: string, musicPath: string, delaySeconds = 0): Promise<void> {
   const tmpPath = videoPath.replace(/\.mp4$/, ".music.tmp.mp4");
+  const delay = delaySeconds > 0 ? `,adelay=${Math.round(delaySeconds * 1000)}:all=1` : "";
   await exec(
     "ffmpeg",
     [
@@ -57,7 +58,7 @@ export async function mixMusicInPlace(videoPath: string, musicPath: string): Pro
       "-stream_loop", "-1",
       "-i", musicPath,
       "-filter_complex",
-      "[1:a]volume=0.25[m];[m][0:a]sidechaincompress=threshold=0.03:ratio=12:attack=10:release=400[duck];[0:a][duck]amix=inputs=2:duration=first:normalize=0[aout]",
+      `[1:a]volume=0.25${delay}[m];[m][0:a]sidechaincompress=threshold=0.03:ratio=12:attack=10:release=400[duck];[0:a][duck]amix=inputs=2:duration=first:normalize=0[aout]`,
       "-map", "0:v",
       "-map", "[aout]",
       "-c:v", "copy",

@@ -1,3 +1,7 @@
+import { DEFAULT_SETTINGS, type TitlePosition } from "../src/lib/generation-settings";
+import type { ClipFont } from "../src/lib/clip-fonts";
+import type { SplitScreen } from "../src/lib/split-screen";
+
 /** One caption word, timestamps in seconds relative to the clip start. */
 export type CaptionWord = { start: number; end: number; word: string };
 
@@ -15,18 +19,28 @@ export type ClipProps = {
   /** URL the renderer can fetch the raw segment from (served by the Next app). */
   videoSrc: string;
   durationSec: number;
-  /** Short on-screen hook shown for the first seconds. */
+  /** Short title shown at the top throughout the clip. */
   hook: string | null;
   words: CaptionWord[];
   /** Highlight color for the active caption word. */
   accent: string;
+  captionColor: string;
+  captionFont: ClipFont;
+  titleColor: string;
+  titleBackground: string;
+  titleSize: CaptionSize;
+  titlePosition?: TitlePosition;
+  titleFont: ClipFont;
+  narration?: { text: string; frames: number; audioSrc: string };
+  splitScreen?: SplitScreen | null;
   showProgressBar: boolean;
   template: CaptionTemplate;
   captionSize: CaptionSize;
   /** When set (and cropMode "face"), the crop pans to follow the face. */
   cropTrack: CropTrack | null;
   /** fill = center-crop · face = follow face · blur = fit width, blurred bg. */
-  cropMode: "fill" | "face" | "blur";
+  cropMode: "fill" | "face" | "blur" | "manual";
+  cropFocus: number;
   /** Small channel-handle watermark. Empty string = no watermark. */
   watermark: string;
   watermarkPosition: WatermarkPosition;
@@ -39,18 +53,32 @@ export type WatermarkPosition = "bottom-right" | "bottom-left" | "top-right" | "
 export const FPS = 30;
 export const OUT_WIDTH = 1080;
 export const OUT_HEIGHT = 1920;
+export const clipFrames = (durationSec: number) => Math.max(FPS, Math.round(durationSec * FPS));
+
+/** Quarter speed, slowed further only if an unusually long intro would outlast the source. */
+export function splitIntroPlaybackRate(durationSec: number, introFrames: number) {
+  return Math.min(0.25, (clipFrames(durationSec) - 1) / Math.max(1, introFrames));
+}
 
 export const defaultClipProps: ClipProps = {
   videoSrc: "",
   durationSec: 10,
   hook: "This changes everything",
   words: [],
-  accent: "#EC4899",
+  accent: DEFAULT_SETTINGS.captionHighlight,
+  captionColor: DEFAULT_SETTINGS.captionColor,
+  captionFont: DEFAULT_SETTINGS.captionFont,
+  titleColor: DEFAULT_SETTINGS.titleColor,
+  titleBackground: DEFAULT_SETTINGS.titleBackground,
+  titleSize: DEFAULT_SETTINGS.titleSize,
+  titlePosition: DEFAULT_SETTINGS.titlePosition,
+  titleFont: DEFAULT_SETTINGS.titleFont,
   showProgressBar: true,
   template: "bold",
   captionSize: "md",
   cropTrack: null,
   cropMode: "fill",
+  cropFocus: 0.5,
   watermark: "@yourchannel",
   watermarkPosition: "bottom-right",
   watermarkSize: "sm",

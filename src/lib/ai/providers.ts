@@ -17,6 +17,18 @@ export function modelFor(provider: AiProvider): LanguageModel {
       return createAnthropic({ apiKey })(provider.model);
     case "openai":
       return createOpenAI({ apiKey, baseURL: provider.baseUrl || undefined })(provider.model);
+    case "openrouter":
+      if (!apiKey) throw new Error("Add an OpenRouter API key in Settings.");
+      return createOpenAICompatible({
+        name: "openrouter",
+        baseURL: "https://openrouter.ai/api/v1",
+        apiKey,
+        supportsStructuredOutputs: true,
+        transformRequestBody: (body) =>
+          body.response_format?.type === "json_schema"
+            ? { ...body, provider: { require_parameters: true } }
+            : body,
+      })(provider.model);
     case "ollama":
       // Ollama exposes an OpenAI-compatible endpoint at /v1
       return createOpenAICompatible({
@@ -40,9 +52,10 @@ export async function testProvider(provider: AiProvider): Promise<{ ok: boolean;
     const { text } = await generateText({
       model: modelFor(provider),
       prompt: 'Reply with the single word "ok".',
-      maxOutputTokens: 16,
+      maxOutputTokens: provider.kind === "openrouter" ? 256 : 16,
       abortSignal: AbortSignal.timeout(20_000),
     });
+    if (!text.trim()) return { ok: false, message: "The model returned an empty reply." };
     return { ok: true, message: `Connected — model replied: "${text.trim().slice(0, 40)}"` };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

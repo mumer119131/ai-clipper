@@ -20,5 +20,6 @@ export async function runSystemChecks(): Promise<SystemCheck[]> {
   return Promise.all([
     checkBinary("yt-dlp", ["--version"], (v) => `v${v}`),
     checkBinary("ffmpeg", ["-version"], (v) => v.replace("ffmpeg version ", "v").split(" ")[0]),
+    checkBinary("ffprobe", ["-version"], (v) => v.replace("ffprobe version ", "v").split(" ")[0]),
   ]);
 }

@@ -1,4 +1,6 @@
-export type ProviderKind = "anthropic" | "openai" | "ollama";
+export type ProviderKind = "anthropic" | "openai" | "openrouter" | "ollama";
+
+export const RECOMMENDED_OPENROUTER_MODEL = "baidu/ernie-5.5-flash-preview:free";
 
 export const PROVIDER_PRESETS: Record<
   ProviderKind,
@@ -14,6 +16,12 @@ export const PROVIDER_PRESETS: Record<
     label: "OpenAI (GPT)",
     defaultModel: "gpt-4o",
     models: ["gpt-4o", "gpt-4o-mini", "gpt-4.1"],
+    needsKey: true,
+  },
+  openrouter: {
+    label: "OpenRouter",
+    defaultModel: RECOMMENDED_OPENROUTER_MODEL,
+    models: [RECOMMENDED_OPENROUTER_MODEL, "openrouter/free"],
     needsKey: true,
   },
   ollama: {

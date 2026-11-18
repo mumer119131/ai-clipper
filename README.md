@@ -23,9 +23,12 @@ INGEST → TRANSCRIPT → AI HIGHLIGHTS → [your review] → DOWNLOAD → RENDE
    (trim handles snap to word boundaries).
 5. **Download** — only approved segments are downloaded in up-to-1080p via
    `yt-dlp --download-sections` (with retry for transient CDN 403s).
-6. **Render** — [Remotion](https://remotion.dev) renders each clip: 9:16
-   face-aware crop, word-by-word karaoke captions, a hook title card, a progress
-   bar, and an optional ducked music bed.
+6. **Render** — FFmpeg with libass renders 1080×1920 clips at 30 fps with
+   face-aware or fixed cropping, word-by-word captions, a hook title, progress
+   bar, and optional watermark and music. The native caption styles use simpler
+   motion and backgrounds. [Remotion](https://remotion.dev) handles gradient
+   captions and is the fallback when FFmpeg with libass is unavailable. Set
+   `RENDER_ENGINE=remotion` to use the full browser effects for every export.
 
 ## Stack
 
@@ -33,23 +36,27 @@ INGEST → TRANSCRIPT → AI HIGHLIGHTS → [your review] → DOWNLOAD → RENDE
 - **Prisma + SQLite** — zero-setup local storage
 - In-process **DB-backed job queue** + worker (started from `instrumentation.ts`)
 - **Vercel AI SDK** — one abstraction over Anthropic / OpenAI / Ollama
-- **Remotion** — video rendering (clips as React components)
+- **FFmpeg + libass** and **Remotion** — native and browser video rendering
 - **OpenCV (YuNet)** in a Python venv — face detection for smart cropping
 - **yt-dlp** + **ffmpeg** — download, cut, and audio mixing
 
 ## Quick start — Windows
 
-In **Git Bash** (ships with [Git for Windows](https://git-scm.com/download/win)):
+On 64-bit Windows with an Intel or AMD processor, extract the full app folder
+to a location you can write to. Double-click **Start AI Clipper.cmd**, then
+choose **Start server**. The first run downloads Node.js, FFmpeg, yt-dlp, and
+Deno, installs app dependencies, and builds the app. Once the server starts,
+the launcher opens <http://localhost:3000>.
 
-```bash
-bash scripts/setup-windows.sh
-```
+Keep the launcher open while rendering or uploading. It can stop the server,
+reopen the browser, open local files and logs, and update yt-dlp while the
+server is stopped. The launcher uses the same local database and storage as
+the command-line setup. API providers and YouTube are configured in **Settings**.
 
-This one script downloads ffmpeg + yt-dlp into `./bin`, sets up Python/OpenCV
-for face-aware cropping, generates `.env`, installs deps, prepares the database,
-and starts the app on <http://localhost:3000>. It's safe to re-run — it skips
-anything already installed, so use it to start the app too. (Node.js is the only
-prerequisite; the script installs it via `winget` if missing.)
+For optional Python/OpenCV face tracking on Windows, run
+`bash scripts/setup-windows.sh` from [Git Bash](https://gitforwindows.org/) with
+Python installed in PATH, or set up the virtual environment in `.venv` with
+`python -m venv .venv` and `.venv\Scripts\python.exe -m pip install opencv-python-headless numpy`.
 
 ## Prerequisites (macOS / Linux)
 
@@ -83,9 +90,16 @@ pnpm prisma migrate dev
 pnpm dev
 ```
 
-Open <http://localhost:3000>, go to **Settings**, add an AI provider (Claude /
-GPT API key, or a local Ollama endpoint), then paste a YouTube URL on the home
-page.
+Open <http://localhost:3000>, go to **Settings**, add an AI provider, then
+paste a YouTube URL on the home page. The default provider handles automatic
+clip discovery.
+
+### OpenRouter
+
+Create an [OpenRouter API key](https://openrouter.ai/keys). In **Settings → Add
+provider**, choose **OpenRouter**, enter the key, and enable **Use as default**.
+The preset `openrouter/free` routes to available free models. You can also
+enter an exact model ID. Save the provider and click **Test** to verify it.
 
 ### Ollama note
 
@@ -97,6 +111,18 @@ highlight quality than a hosted model.
 
 Drop any `.mp3` / `.m4a` into `storage/music/` and it becomes a randomly-chosen
 background bed, auto-ducked under the speech.
+
+### Fonts and narration
+
+Choose **Caption font** and **Title font** separately in generation settings,
+presets, or a clip's edit dialog. Enable **Edit options → Narration** for a
+spoken English hook with subtitles over the dimmed opening frame. Split-screen
+plays a dimmed, slow-motion preview during narration. The full clip then plays
+from the beginning. The intro counts toward publishing duration limits.
+Kokoro runs on the server's CPU. The first narration render downloads and
+caches its [quantized model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX)
+from Hugging Face. Narration uses the hook from the clip finder without an
+additional AI call.
 
 ## Environment variables
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Loader2, RefreshCw, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,39 +14,46 @@ import {
 } from "@/components/ui/dialog";
 import type { RenderStyle } from "@/lib/generation-settings";
 import { RenderStyleControls } from "@/app/render-style-controls";
-import { rerenderClip } from "./actions";
+import { SplitScreenEditor } from "./split-screen-editor";
 
 export function ClipEditDialog({
-  clipId,
+  mode,
   clipTitle,
+  clipId,
   initial,
+  projectStyle,
+  sourcePreview,
+  sourceUrl,
   musicTracks,
   open,
   onOpenChange,
   onDone,
+  onSave,
 }: {
-  clipId: string;
+  mode: "export" | "review" | "project";
   clipTitle: string;
+  clipId?: string;
   initial: RenderStyle;
+  projectStyle?: RenderStyle;
+  sourcePreview?: string;
+  sourceUrl?: string;
   musicTracks: string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
+  onSave: (style: RenderStyle | null) => Promise<{ ok: boolean; message: string }>;
 }) {
   const [style, setStyle] = useState<RenderStyle>(initial);
+  const [splitEnabled, setSplitEnabled] = useState(Boolean(initial.splitScreen));
   const [saving, startSaving] = useTransition();
-
-  // Reset the form to the clip's current style each time the dialog opens.
-  useEffect(() => {
-    if (open) setStyle(initial);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, clipId]);
+  const [useDefaults, setUseDefaults] = useState(false);
+  const exporting = mode === "export";
 
   function save() {
     startSaving(async () => {
-      const result = await rerenderClip(clipId, style);
+      const result = await onSave(useDefaults ? null : style);
       if (result.ok) {
-        toast.success("Re-rendering this clip with the new style…");
+        toast.success(result.message);
         onOpenChange(false);
         onDone();
       } else {
@@ -57,36 +64,79 @@ export function ClipEditDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-lg">
+      <DialogContent className={`flex max-h-[90vh] flex-col gap-0 p-0 ${splitEnabled ? "sm:max-w-2xl" : "sm:max-w-lg"}`}>
         <DialogHeader className="border-b border-border px-6 py-4">
           <DialogTitle className="flex items-center gap-2">
             <Wand2 className="size-5 text-primary" aria-hidden />
-            Edit clip style
+            {mode === "project" ? "Project style" : "Edit clip style"}
           </DialogTitle>
-          <DialogDescription className="line-clamp-1">
-            “{clipTitle}” — changes re-render only this clip.
+          <DialogDescription>
+            {mode === "project"
+              ? "Clips inherit these settings for their next render. Per-clip overrides take priority."
+              : clipTitle}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          {!splitEnabled && style.cropMode === "manual" && sourcePreview && (
+            <video
+              controls
+              playsInline
+              preload="metadata"
+              src={sourcePreview}
+              aria-label="Manual crop preview"
+              className="mx-auto aspect-[9/16] w-36 rounded-lg bg-black object-cover"
+              style={{ objectPosition: `${style.cropFocus * 100}% center` }}
+            />
+          )}
+          {!splitEnabled && style.cropMode === "manual" && !sourcePreview && sourceUrl && (
+            <a href={sourceUrl} target="_blank" rel="noreferrer" className="text-sm text-primary underline">
+              View source at clip start
+            </a>
+          )}
           <RenderStyleControls
             value={style}
-            onChange={(patch) => setStyle((s) => ({ ...s, ...patch }))}
+            onChange={(patch) => {
+              setUseDefaults(false);
+              setStyle((s) => ({ ...s, ...patch }));
+            }}
             musicTracks={musicTracks}
+            splitEnabled={splitEnabled}
+            splitEditor={clipId && <SplitScreenEditor
+              clipId={clipId} enabled={splitEnabled} value={style.splitScreen}
+              onEnabled={(enabled) => {
+                setUseDefaults(false);
+                setSplitEnabled(enabled);
+                if (!enabled) setStyle((current) => ({ ...current, splitScreen: null }));
+              }}
+              onChange={(splitScreen) => {
+                setUseDefaults(false);
+                setStyle((current) => ({ ...current, splitScreen }));
+              }}
+            />}
           />
         </div>
 
-        <DialogFooter className="border-t border-border px-6 py-4">
+        <DialogFooter className="flex-wrap border-t border-border px-6 py-4">
+          {projectStyle && (
+            <Button variant="ghost" disabled={saving || useDefaults} onClick={() => {
+              setStyle(projectStyle);
+              setSplitEnabled(Boolean(projectStyle.splitScreen));
+              setUseDefaults(true);
+            }}>
+              Use project style
+            </Button>
+          )}
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={saving}>
+          <Button onClick={save} disabled={saving || (splitEnabled && !style.splitScreen)}>
             {saving ? (
               <Loader2 className="size-4 animate-spin" aria-hidden />
-            ) : (
+            ) : exporting ? (
               <RefreshCw className="size-4" aria-hidden />
-            )}
-            Save &amp; re-render
+            ) : null}
+            {exporting ? "Save & re-render" : "Save style"}
           </Button>
         </DialogFooter>
       </DialogContent>

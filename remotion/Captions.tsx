@@ -1,45 +1,22 @@
 import React, { useMemo } from "react";
 import { spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { CaptionSize, CaptionTemplate, CaptionWord } from "./props";
-
-const MAX_WORDS_PER_PAGE = 4;
-const MAX_PAGE_GAP = 0.8; // seconds of silence that forces a new page
-
-const BASE_FONT: Record<CaptionSize, number> = { sm: 54, md: 70, lg: 88 };
-
-type Page = { start: number; end: number; words: CaptionWord[] };
-
-function paginate(words: CaptionWord[]): Page[] {
-  const pages: Page[] = [];
-  let current: CaptionWord[] = [];
-
-  for (const word of words) {
-    const last = current[current.length - 1];
-    if (current.length >= MAX_WORDS_PER_PAGE || (last && word.start - last.end > MAX_PAGE_GAP)) {
-      pages.push({ start: current[0].start, end: current[current.length - 1].end, words: current });
-      current = [];
-    }
-    current.push(word);
-  }
-  if (current.length > 0) {
-    pages.push({ start: current[0].start, end: current[current.length - 1].end, words: current });
-  }
-  return pages;
-}
+import { CAPTION_FONT_SIZE, CAPTION_LEAD, CAPTION_TRAIL, paginateCaptions, WORD_TRAIL } from "./caption-pages";
 
 export const Captions: React.FC<{
   words: CaptionWord[];
   accent: string;
+  color: string;
   template: CaptionTemplate;
   size: CaptionSize;
-}> = ({ words, accent, template, size }) => {
+}> = ({ words, accent, color, template, size }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const t = frame / fps;
-  const fontSize = BASE_FONT[size];
+  const fontSize = CAPTION_FONT_SIZE[size];
 
-  const pages = useMemo(() => paginate(words), [words]);
-  const page = pages.find((p) => t >= p.start - 0.05 && t <= p.end + 0.35);
+  const pages = useMemo(() => paginateCaptions(words), [words]);
+  const page = pages.find((p) => t >= p.start - CAPTION_LEAD && t <= p.end + CAPTION_TRAIL);
   if (!page) return null;
 
   const pageEnter = spring({
@@ -50,8 +27,8 @@ export const Captions: React.FC<{
   });
 
   const wordEls = page.words.map((word, i) => {
-    const active = t >= word.start && t < word.end + 0.08;
-    const spoken = t >= word.end + 0.08;
+    const active = t >= word.start && t < word.end + WORD_TRAIL;
+    const spoken = t >= word.end + WORD_TRAIL;
     const pop = active
       ? spring({
           frame: frame - Math.round(word.start * fps),
@@ -69,7 +46,7 @@ export const Captions: React.FC<{
             fontSize,
             lineHeight: 1.35,
             fontWeight: 800,
-            color: "#ffffff",
+            color,
             background: active ? accent : "transparent",
             borderRadius: 14,
             padding: "2px 14px",
@@ -90,7 +67,7 @@ export const Captions: React.FC<{
             fontSize: fontSize * 0.85,
             lineHeight: 1.4,
             fontWeight: 700,
-            color: active || spoken ? "#ffffff" : "rgba(255,255,255,0.45)",
+            color: active ? accent : spoken ? color : `${color}73`,
             textShadow: "0 2px 16px rgba(0,0,0,0.8)",
             transform: `translateY(${active ? -pop * 4 : 0}px)`,
           }}
@@ -112,7 +89,7 @@ export const Captions: React.FC<{
             fontWeight: 900,
             textTransform: "uppercase",
             letterSpacing: "0.01em",
-            color: "#ffffff",
+            color,
             background: active ? accent : "transparent",
             borderRadius: 12,
             padding: active ? "0 12px" : "0 2px",
@@ -129,7 +106,7 @@ export const Captions: React.FC<{
 
     if (template === "neon") {
       // Glowing neon karaoke: accent-lit words, the active one flares white.
-      const glow = active ? "#ffffff" : accent;
+      const glow = active ? color : accent;
       return (
         <span
           key={`${word.start}-${i}`}
@@ -139,7 +116,7 @@ export const Captions: React.FC<{
             fontWeight: 800,
             textTransform: "uppercase",
             letterSpacing: "0.02em",
-            color: active ? "#ffffff" : accent,
+            color: active ? color : accent,
             opacity: active || spoken ? 1 : 0.55,
             textShadow: `0 0 6px ${glow}, 0 0 16px ${accent}, 0 0 30px ${accent}`,
             transform: `scale(${1 + pop * 0.1})`,
@@ -162,7 +139,7 @@ export const Captions: React.FC<{
             textTransform: "uppercase",
             letterSpacing: "0.01em",
             backgroundImage: active
-              ? `linear-gradient(180deg, #ffffff 10%, ${accent} 100%)`
+              ? `linear-gradient(180deg, ${color} 10%, ${accent} 100%)`
               : `linear-gradient(180deg, ${accent} 0%, #2563EB 100%)`,
             WebkitBackgroundClip: "text",
             backgroundClip: "text",
@@ -189,7 +166,7 @@ export const Captions: React.FC<{
           fontWeight: 900,
           textTransform: "uppercase",
           letterSpacing: "0.01em",
-          color: active ? accent : spoken ? "#ffffff" : "rgba(255,255,255,0.55)",
+          color: active ? accent : spoken ? color : `${color}8c`,
           transform: `scale(${1 + pop * 0.12})`,
           WebkitTextStroke: `${Math.max(2, fontSize / 24)}px rgba(0,0,0,0.85)`,
           paintOrder: "stroke fill",

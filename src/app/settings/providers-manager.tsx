@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   BadgeCheck,
@@ -10,13 +10,14 @@ import {
   Pencil,
   Plug,
   Plus,
+  Route,
   Sparkles,
   Star,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -35,9 +36,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { PROVIDER_PRESETS, type ProviderKind } from "@/lib/ai/presets";
+import { PROVIDER_PRESETS, RECOMMENDED_OPENROUTER_MODEL, type ProviderKind } from "@/lib/ai/presets";
+import type { OpenRouterFreeModel } from "@/lib/ai/openrouter-catalog";
 import {
   deleteProvider,
+  listOpenRouterFreeModels,
   saveProvider,
   setDefaultProvider,
   testProviderAction,
@@ -75,6 +78,7 @@ const emptyForm = (kind: ProviderKind = "anthropic"): FormState => ({
 const KIND_ICONS: Record<string, typeof Bot> = {
   anthropic: Sparkles,
   openai: Bot,
+  openrouter: Route,
   ollama: Plug,
 };
 
@@ -83,10 +87,33 @@ export function ProvidersManager({ providers }: { providers: SafeProvider[] }) {
   const [form, setForm] = useState<FormState>(emptyForm());
   const [saving, startSaving] = useTransition();
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [catalogRequest, setCatalogRequest] = useState(0);
+  const [catalog, setCatalog] = useState<{ request: number; models: OpenRouterFreeModel[]; error?: string }>();
   const [, startTransition] = useTransition();
 
   const preset = PROVIDER_PRESETS[form.kind];
+  const openRouter = form.kind === "openrouter";
+  const activeCatalog = catalog?.request === catalogRequest ? catalog : undefined;
+  const freeModels = openRouter ? activeCatalog?.models ?? [] : [];
+  const modelChoices = [...new Set([...preset.models, ...freeModels.map((model) => model.id)])];
+  const usingCustomModel = !modelChoices.includes(form.model);
   const editing = Boolean(form.id);
+  const existingProvider = providers.find((p) => p.id === form.id);
+  const canKeepKey = existingProvider?.kind === form.kind && existingProvider.hasKey;
+
+  useEffect(() => {
+    if (!dialogOpen || !openRouter) return;
+    let active = true;
+    void listOpenRouterFreeModels().then((result) => {
+      if (!active) return;
+      setCatalog(result.ok
+        ? { request: catalogRequest, models: result.models }
+        : { request: catalogRequest, models: [], error: result.message });
+    }).catch(() => {
+      if (active) setCatalog({ request: catalogRequest, models: [], error: "Couldn’t load OpenRouter’s free models." });
+    });
+    return () => { active = false; };
+  }, [dialogOpen, openRouter, catalogRequest]);
 
   function openCreate() {
     setForm(emptyForm());
@@ -112,6 +139,7 @@ export function ProvidersManager({ providers }: { providers: SafeProvider[] }) {
       kind,
       model: PROVIDER_PRESETS[kind].defaultModel,
       baseUrl: PROVIDER_PRESETS[kind].defaultBaseUrl ?? "",
+      apiKey: "",
     }));
   }
 
@@ -163,35 +191,31 @@ export function ProvidersManager({ providers }: { providers: SafeProvider[] }) {
   }
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-4">
+    <Card id="ai-providers" className="scroll-mt-20 rounded-2xl border border-border ring-0 [--card-spacing:--spacing(5)]">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <CardTitle>AI providers</CardTitle>
+          <h2 className="text-lg font-semibold tracking-tight">AI providers</h2>
           <CardDescription>
-            The model marked as default is used to pick clip-worthy moments from transcripts.
+            Automatic clip discovery uses your default provider.
           </CardDescription>
         </div>
-        <Button onClick={openCreate} className="shrink-0">
+        <Button onClick={openCreate} className="min-h-11 shrink-0 px-4">
           <Plus className="size-4" aria-hidden />
           Add provider
         </Button>
       </CardHeader>
       <CardContent>
         {providers.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-6 py-12 text-center">
-            <span className="flex size-12 items-center justify-center rounded-full bg-muted">
+          <div className="flex items-center gap-3 rounded-xl border border-dashed border-border p-4">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-muted">
               <KeyRound className="size-5 text-muted-foreground" aria-hidden />
             </span>
             <div>
               <p className="font-medium">No AI provider yet</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                Add Claude, GPT, or a self-hosted Ollama model to start generating clips.
+                Add a provider to find clips automatically.
               </p>
             </div>
-            <Button onClick={openCreate} variant="secondary" className="mt-2">
-              <Plus className="size-4" aria-hidden />
-              Add your first provider
-            </Button>
           </div>
         ) : (
           <ul className="flex flex-col gap-3">
@@ -245,9 +269,11 @@ export function ProvidersManager({ providers }: { providers: SafeProvider[] }) {
                         <span className="sr-only">Make default</span>
                       </Button>
                     )}
-                    <Button variant="ghost" size="sm" onClick={() => openEdit(p)} title="Edit">
+                    <Button variant="ghost" size="sm" onClick={() => openEdit(p)} title={p.kind === "openrouter" ? "Change model" : "Edit"}>
                       <Pencil className="size-4" aria-hidden />
-                      <span className="sr-only">Edit</span>
+                      <span className={p.kind === "openrouter" ? "hidden sm:inline" : "sr-only"}>
+                        {p.kind === "openrouter" ? "Change model" : "Edit"}
+                      </span>
                     </Button>
                     <Button
                       variant="ghost"
@@ -308,7 +334,7 @@ export function ProvidersManager({ providers }: { providers: SafeProvider[] }) {
             <div className="grid gap-2">
               <Label htmlFor="provider-model">Model</Label>
               <Select
-                value={preset.models.includes(form.model) ? form.model : "__custom__"}
+                value={usingCustomModel ? "__custom__" : form.model}
                 onValueChange={(v) =>
                   setForm((f) => ({ ...f, model: !v || v === "__custom__" ? "" : v }))
                 }
@@ -317,21 +343,38 @@ export function ProvidersManager({ providers }: { providers: SafeProvider[] }) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {preset.models.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {m}
-                    </SelectItem>
-                  ))}
+                  {modelChoices.map((id) => {
+                    const model = freeModels.find((option) => option.id === id);
+                    return (
+                      <SelectItem key={id} value={id}>
+                        {id === "openrouter/free" ? "Free Models Router" :
+                          id === RECOMMENDED_OPENROUTER_MODEL ? "ERNIE 5.5 Flash Preview · Recommended" :
+                            model ? `${model.name}${model.structured ? " · JSON schema" : ""}` : id}
+                      </SelectItem>
+                    );
+                  })}
                   <SelectItem value="__custom__">Custom model name…</SelectItem>
                 </SelectContent>
               </Select>
-              {!preset.models.includes(form.model) && (
+              {usingCustomModel && (
                 <Input
                   aria-label="Custom model name"
                   placeholder="Type the exact model name"
                   value={form.model}
                   onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
                 />
+              )}
+              {openRouter && (
+                <div className="space-y-1 text-xs text-muted-foreground">
+                  {!activeCatalog && <p role="status">Loading free models…</p>}
+                  {activeCatalog?.error && (
+                    <p role="status">
+                      {activeCatalog.error}{" "}
+                      <button type="button" className="underline" onClick={() => setCatalogRequest((n) => n + 1)}>Retry</button>
+                    </p>
+                  )}
+                  <p>Models marked JSON schema support structured clip selections. The Free Models Router picks a free model per request.</p>
+                </div>
               )}
             </div>
 
@@ -342,12 +385,19 @@ export function ProvidersManager({ providers }: { providers: SafeProvider[] }) {
                   id="provider-key"
                   type="password"
                   autoComplete="off"
-                  placeholder={editing ? "Leave blank to keep the current key" : "sk-…"}
+                  placeholder={canKeepKey ? "Leave blank to keep the current key" : "sk-…"}
                   value={form.apiKey}
                   onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Stored encrypted on this machine. Never sent to the browser.
+                  {form.kind === "openrouter" && (
+                    <>
+                      <a className="underline" href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">
+                        Create an OpenRouter API key
+                      </a>.{" "}
+                    </>
+                  )}
+                  Stored encrypted on this machine.
                 </p>
               </div>
             ) : (

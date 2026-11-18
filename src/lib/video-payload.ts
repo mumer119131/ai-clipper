@@ -1,11 +1,14 @@
 import { db } from "@/lib/db";
 import { excerptFor } from "@/lib/excerpt";
 import { isRenderedPath } from "@/lib/pipeline/download";
+import { clipDownloadProgress } from "@/lib/pipeline/download-progress";
+import { canScheduleExport } from "@/lib/pipeline/youtube-schedule";
 import { renderTranscriptLines } from "@/lib/pipeline/manual";
 import { effectiveClipSettings, parseSettings, pickRenderStyle } from "@/lib/generation-settings";
 import type { Segment } from "@/lib/pipeline/types";
+import { TIKTOK_SUBMISSION_TIMEOUT_MS } from "@/lib/tiktok-publishing";
 
-export type VideoPayload = Awaited<ReturnType<typeof buildVideoPayload>>;
+export type VideoPayload = NonNullable<Awaited<ReturnType<typeof buildVideoPayload>>>;
 
 /** Single source of truth for the video page + status API payload. */
 export async function buildVideoPayload(videoId: string) {
@@ -13,8 +16,12 @@ export async function buildVideoPayload(videoId: string) {
     where: { id: videoId },
     include: {
       jobs: { orderBy: { createdAt: "desc" }, take: 1 },
-      clips: { orderBy: { score: "desc" } },
+      clips: {
+        orderBy: { score: "desc" },
+        include: { youtubeUpload: { select: { status: true, error: true, slot: true, videoId: true, session: true, mode: true, nextAttempt: true } } },
+      },
       transcripts: { take: 1 },
+      creatorChannel: { select: { contentContext: true } },
     },
   });
   if (!video) return null;
@@ -23,6 +30,7 @@ export async function buildVideoPayload(videoId: string) {
     ? JSON.parse(video.transcripts[0].segments)
     : [];
   const job = video.jobs[0] ?? null;
+  const now = Date.now();
 
   // Only ship the (large) self-mode transcript when the job is actually waiting
   // on it. The client splits it into copy-paste parts sized to its AI's input
@@ -32,16 +40,23 @@ export async function buildVideoPayload(videoId: string) {
     job?.stage === "manual" && segments.length > 0
       ? {
           title: video.title,
+          channel: video.channel,
+          sourceDescription: video.sourceDescription,
+          contentContext: video.creatorChannel.contentContext,
           lines: renderTranscriptLines(segments),
           minLength: settings.minLength,
           maxLength: settings.maxLength,
           clipCount: settings.clipCount,
+          narration: settings.narration,
         }
       : null;
 
   return {
     video: {
       status: video.status,
+      renderStyle: pickRenderStyle(settings),
+      autopilot: Boolean(video.autopilot),
+      publishingPaused: video.publishingPaused,
     },
     job: job && {
       id: job.id,
@@ -64,14 +79,31 @@ export async function buildVideoPayload(videoId: string) {
       end: c.end,
       status: c.status,
       hasFile: Boolean(c.filePath),
+      hasRawFile: Boolean(c.rawPath || (c.filePath && !isRenderedPath(c.filePath))),
+      downloadProgress: job?.status === "running" ? clipDownloadProgress.get(c.id) ?? null : null,
       vertical: isRenderedPath(c.filePath),
       excerpt: excerptFor(segments, c.start, c.end),
       youtubeUrl: c.youtubeUrl,
+      canScheduleYoutube: canScheduleExport(c),
+      youtubeUpload: c.youtubeUpload && {
+        status: c.youtubeUpload.status,
+        mode: c.youtubeUpload.mode,
+        error: c.youtubeUpload.error,
+        nextAttempt: c.youtubeUpload.nextAttempt.toISOString(),
+        slot: c.youtubeUpload.slot?.toISOString() ?? null,
+        hasSession: Boolean(c.youtubeUpload.session),
+        videoUrl: c.youtubeUpload.videoId ? `https://youtu.be/${c.youtubeUpload.videoId}` : null,
+      },
       tiktokUrl: c.tiktokUrl,
-      tiktokPosted: Boolean(c.tiktokPublishId),
+      tiktokStatus: c.tiktokStatus === "submitting" && c.tiktokCheckedAt &&
+        c.tiktokCheckedAt.getTime() <= now - TIKTOK_SUBMISSION_TIMEOUT_MS ? "failed" : c.tiktokStatus,
+      tiktokError: c.tiktokError,
+      tiktokScheduledAt: c.tiktokScheduledAt?.toISOString() ?? null,
       scheduledAt: c.scheduledAt ? c.scheduledAt.toISOString() : null,
+      scheduled: c.scheduledAt !== null && c.scheduledAt.getTime() > now,
       // Effective visual style for this clip (video settings + any clip override)
       renderStyle: pickRenderStyle(effectiveClipSettings(settings, c.settings)),
+      hasStyleOverride: Boolean(c.settings),
     })),
   };
 }

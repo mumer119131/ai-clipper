@@ -32,17 +32,18 @@ function oauthClient(): OAuth2 {
 }
 
 /** Google consent URL. `access_type=offline` + `prompt=consent` force a refresh token. */
-export function getAuthUrl(): string {
+export function getAuthUrl(state: string): string {
   return oauthClient().generateAuthUrl({
     access_type: "offline",
-    prompt: "consent",
+    prompt: "consent select_account",
     scope: SCOPES,
     include_granted_scopes: true,
+    state,
   });
 }
 
 /** Exchange the callback code for tokens and persist the connected channel. */
-export async function connectFromCode(code: string): Promise<void> {
+export async function connectFromCode(code: string, creatorChannelId: string): Promise<void> {
   const client = oauthClient();
   const { tokens } = await client.getToken(code);
   if (!tokens.refresh_token) {
@@ -50,38 +51,37 @@ export async function connectFromCode(code: string): Promise<void> {
   }
   client.setCredentials(tokens);
 
-  // Fetch the channel name for display (best-effort)
-  let channelId: string | null = null;
-  let channelTitle: string | null = null;
-  try {
-    const yt = google.youtube({ version: "v3", auth: client });
-    const res = await yt.channels.list({ part: ["snippet"], mine: true });
-    const channel = res.data.items?.[0];
-    channelId = channel?.id ?? null;
-    channelTitle = channel?.snippet?.title ?? null;
-  } catch {
-    // readonly scope may be unavailable — connection still works for uploads
-  }
+  const yt = google.youtube({ version: "v3", auth: client });
+  const res = await yt.channels.list({ part: ["snippet"], mine: true });
+  const channel = res.data.items?.[0];
+  const channelId = channel?.id;
+  if (!channelId) throw new Error("YouTube did not return a channel ID.");
+  const channelTitle = channel.snippet?.title ?? null;
 
-  await db.youtubeAccount.upsert({
-    where: { id: "default" },
-    create: { id: "default", refreshToken: encrypt(tokens.refresh_token), channelId, channelTitle },
-    update: { refreshToken: encrypt(tokens.refresh_token), channelId, channelTitle },
+  const refreshToken = encrypt(tokens.refresh_token);
+  await db.$transaction(async (tx) => {
+    const existing = await tx.youtubeAccount.findUnique({ where: { id: creatorChannelId }, select: { channelId: true } });
+    await tx.youtubeAccount.upsert({
+      where: { id: creatorChannelId },
+      create: { id: creatorChannelId, refreshToken, channelId, channelTitle },
+      update: { refreshToken, channelId, channelTitle, ...(existing?.channelId !== channelId && { autopilotPreset: null }) },
+    });
   });
 }
 
-export async function getConnectedAccount() {
-  return db.youtubeAccount.findUnique({ where: { id: "default" } });
+export async function getConnectedAccount(creatorChannelId: string) {
+  return db.youtubeAccount.findUnique({ where: { id: creatorChannelId } });
 }
 
-export async function disconnectYoutube(): Promise<void> {
-  await db.youtubeAccount.deleteMany({});
+export async function disconnectYoutube(creatorChannelId: string): Promise<void> {
+  await db.youtubeAccount.deleteMany({ where: { id: creatorChannelId } });
 }
 
 /** An OAuth client primed with the stored refresh token (auto-refreshes access token). */
-async function authedClient(): Promise<OAuth2> {
-  const account = await getConnectedAccount();
+export async function authedYoutubeClient(creatorChannelId: string, channelId?: string | null): Promise<OAuth2> {
+  const account = await getConnectedAccount(creatorChannelId);
   if (!account) throw new Error("No YouTube account connected.");
+  if (channelId !== undefined && account.channelId !== channelId) throw new Error("Reconnect the YouTube channel selected for this project.");
   const client = oauthClient();
   client.setCredentials({ refresh_token: decrypt(account.refreshToken) });
   return client;
@@ -93,6 +93,8 @@ export type UploadResult = { videoId: string; url: string };
  *  When `publishAt` (RFC3339 UTC) is set, the video uploads as private and
  *  YouTube publishes it automatically at that time. */
 export async function uploadClip(opts: {
+  creatorChannelId: string;
+  channelId: string | null;
   filePath: string;
   title: string;
   description: string;
@@ -102,7 +104,7 @@ export async function uploadClip(opts: {
   /** Reports upload fraction 0..1 as bytes flow to YouTube. */
   onProgress?: (fraction: number) => void;
 }): Promise<UploadResult> {
-  const client = await authedClient();
+  const client = await authedYoutubeClient(opts.creatorChannelId, opts.channelId);
   const yt = google.youtube({ version: "v3", auth: client });
 
   // publishAt requires the video to be private at upload time

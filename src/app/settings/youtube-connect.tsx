@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { disconnectYoutubeAction } from "./youtube-actions";
 
 export function YoutubeConnect({
+  creatorChannelId,
   configured,
   channelTitle,
   connected,
 }: {
+  creatorChannelId: string;
   configured: boolean;
   channelTitle: string | null;
   connected: boolean;
@@ -43,7 +45,7 @@ export function YoutubeConnect({
           disabled={pending}
           onClick={() =>
             startTransition(async () => {
-              await disconnectYoutubeAction();
+              await disconnectYoutubeAction(creatorChannelId);
               toast.success("YouTube disconnected.");
             })
           }
@@ -58,15 +60,14 @@ export function YoutubeConnect({
   return (
     <div className="flex flex-col gap-3">
       <a
-        href="/api/youtube/auth"
+        href={`/api/youtube/auth?channel=${encodeURIComponent(creatorChannelId)}`}
         className="inline-flex h-10 w-fit items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
       >
         <MonitorPlay className="size-4.5" aria-hidden />
         Connect YouTube
       </a>
       <p className="text-xs text-muted-foreground">
-        Unverified apps upload as <strong>private</strong> drafts and reconnect weekly — flip to
-        public in YouTube Studio.
+        Google will ask which YouTube channel to connect to this workspace.
       </p>
     </div>
   );

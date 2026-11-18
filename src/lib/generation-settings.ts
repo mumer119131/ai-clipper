@@ -1,3 +1,6 @@
+import { parseClipFont, type ClipFont } from "./clip-fonts";
+import { parseSplitScreen, type SplitScreen } from "./split-screen";
+
 /** Per-video generation options chosen on the generate screen. */
 
 export const CAPTION_TEMPLATES = ["bold", "boxed", "minimal", "pop", "neon", "gradient"] as const;
@@ -5,6 +8,16 @@ export type CaptionTemplate = (typeof CAPTION_TEMPLATES)[number];
 
 export const CAPTION_SIZES = ["sm", "md", "lg"] as const;
 export type CaptionSize = (typeof CAPTION_SIZES)[number];
+
+export const TITLE_FONT_SIZE = { sm: 44, md: 56, lg: 68 };
+
+export const TITLE_POSITIONS = ["top", "middle", "bottom"] as const;
+export type TitlePosition = (typeof TITLE_POSITIONS)[number];
+export const TITLE_PLACEMENT = {
+  top: { percent: 12, offset: 0, an: 8 },
+  middle: { percent: 50, offset: -50, an: 5 },
+  bottom: { percent: 89, offset: -100, an: 2 },
+} as const;
 
 export const WATERMARK_POSITIONS = [
   "bottom-right",
@@ -20,7 +33,7 @@ export type WatermarkSize = (typeof WATERMARK_SIZES)[number];
 // How the wide source is fit into the 9:16 frame:
 //  fill = center-crop to fill · face = pan-crop to follow the speaker ·
 //  blur = fit the full width with a blurred background filling top/bottom.
-export const CROP_MODES = ["fill", "face", "blur"] as const;
+export const CROP_MODES = ["fill", "face", "blur", "manual"] as const;
 export type CropMode = (typeof CROP_MODES)[number];
 
 export const WATERMARK_MAX_LEN = 40;
@@ -34,8 +47,20 @@ export type GenerationSettings = {
   clipCount: number | "auto";
   template: CaptionTemplate;
   captionSize: CaptionSize;
+  captionFont: ClipFont;
+  captionColor: string;
+  captionHighlight: string;
+  showTitle: boolean;
+  titleColor: string;
+  titleBackground: string;
+  titleSize: CaptionSize;
+  titlePosition: TitlePosition;
+  titleFont: ClipFont;
+  narration: boolean;
+  splitScreen: SplitScreen | null;
   /** How the wide source is fit into the vertical frame. */
   cropMode: CropMode;
+  cropFocus: number;
   /** Parallel frame workers per render. 0 = auto (machine-based, gentle). */
   renderConcurrency: number;
   /** Background music: "none", "random", or a track filename from storage/music/. */
@@ -58,7 +83,19 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
   clipCount: "auto",
   template: "bold",
   captionSize: "md",
+  captionFont: "inter",
+  captionColor: "#FFFFFF",
+  captionHighlight: "#EC4899",
+  showTitle: true,
+  titleColor: "#FFFFFF",
+  titleBackground: "#080C18",
+  titleSize: "md",
+  titlePosition: "top",
+  titleFont: "inter",
+  narration: false,
+  splitScreen: null,
   cropMode: "face",
+  cropFocus: 0.5,
   renderConcurrency: 0,
   music: "none",
   soundEffects: true,
@@ -71,6 +108,7 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
 
 export const LENGTH_BOUNDS = { min: 15, max: 180 } as const;
 export const COUNT_BOUNDS = { min: 1, max: 10 } as const;
+export const AUTOPILOT_CLIP_LIMIT = 50;
 export const RENDER_CONCURRENCY_MAX = 64;
 
 /**
@@ -83,7 +121,7 @@ export function autoRenderConcurrency(threads: number): number {
 }
 
 /** Parse settings JSON from the DB, tolerating missing/legacy fields. */
-export function parseSettings(json: string | null | undefined): GenerationSettings {
+export function parseSettings(json: string | null | undefined, clipLimit = AUTOPILOT_CLIP_LIMIT): GenerationSettings {
   if (!json) return DEFAULT_SETTINGS;
   try {
     const raw = JSON.parse(json) as Partial<GenerationSettings>;
@@ -92,7 +130,7 @@ export function parseSettings(json: string | null | undefined): GenerationSettin
     const clipCount =
       raw.clipCount === "auto" || raw.clipCount == null
         ? ("auto" as const)
-        : clamp(Math.round(Number(raw.clipCount)), COUNT_BOUNDS.min, COUNT_BOUNDS.max);
+        : clamp(Math.round(Number(raw.clipCount)), COUNT_BOUNDS.min, clipLimit);
     return {
       minLength,
       maxLength,
@@ -103,6 +141,17 @@ export function parseSettings(json: string | null | undefined): GenerationSettin
       captionSize: CAPTION_SIZES.includes(raw.captionSize as CaptionSize)
         ? (raw.captionSize as CaptionSize)
         : DEFAULT_SETTINGS.captionSize,
+      captionColor: hexColor(raw.captionColor, DEFAULT_SETTINGS.captionColor),
+      captionFont: parseClipFont(raw.captionFont),
+      captionHighlight: hexColor(raw.captionHighlight, DEFAULT_SETTINGS.captionHighlight),
+      showTitle: typeof raw.showTitle === "boolean" ? raw.showTitle : DEFAULT_SETTINGS.showTitle,
+      titleColor: hexColor(raw.titleColor, DEFAULT_SETTINGS.titleColor),
+      titleBackground: hexColor(raw.titleBackground, DEFAULT_SETTINGS.titleBackground),
+      titleSize: CAPTION_SIZES.includes(raw.titleSize as CaptionSize) ? raw.titleSize! : DEFAULT_SETTINGS.titleSize,
+      titlePosition: TITLE_POSITIONS.includes(raw.titlePosition as TitlePosition) ? raw.titlePosition! : DEFAULT_SETTINGS.titlePosition,
+      titleFont: parseClipFont(raw.titleFont),
+      narration: raw.narration === true,
+      splitScreen: parseSplitScreen(raw.splitScreen),
       // cropMode superseded the old smartCrop boolean — migrate legacy values
       cropMode: CROP_MODES.includes(raw.cropMode as CropMode)
         ? (raw.cropMode as CropMode)
@@ -111,6 +160,9 @@ export function parseSettings(json: string | null | undefined): GenerationSettin
             ? "face"
             : "fill"
           : DEFAULT_SETTINGS.cropMode,
+      cropFocus: typeof raw.cropFocus === "number" && Number.isFinite(raw.cropFocus)
+        ? clamp(raw.cropFocus, 0, 1)
+        : DEFAULT_SETTINGS.cropFocus,
       renderConcurrency: Number.isFinite(Number(raw.renderConcurrency))
         ? clamp(Math.round(Number(raw.renderConcurrency)), 0, RENDER_CONCURRENCY_MAX)
         : DEFAULT_SETTINGS.renderConcurrency,
@@ -149,6 +201,10 @@ function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
 
+function hexColor(value: unknown, fallback: string) {
+  return typeof value === "string" && /^#[\da-f]{6}$/i.test(value) ? value.toUpperCase() : fallback;
+}
+
 /**
  * The render-time visual style — the subset a clip can override individually
  * (edit one rendered clip without touching the rest of the video).
@@ -157,7 +213,19 @@ export type RenderStyle = Pick<
   GenerationSettings,
   | "template"
   | "captionSize"
+  | "captionFont"
+  | "captionColor"
+  | "captionHighlight"
+  | "showTitle"
+  | "titleColor"
+  | "titleBackground"
+  | "titleSize"
+  | "titlePosition"
+  | "titleFont"
+  | "narration"
+  | "splitScreen"
   | "cropMode"
+  | "cropFocus"
   | "music"
   | "watermark"
   | "watermarkPosition"
@@ -169,13 +237,34 @@ export function pickRenderStyle(s: GenerationSettings): RenderStyle {
   return {
     template: s.template,
     captionSize: s.captionSize,
+    captionFont: s.captionFont,
+    captionColor: s.captionColor,
+    captionHighlight: s.captionHighlight,
+    showTitle: s.showTitle,
+    titleColor: s.titleColor,
+    titleBackground: s.titleBackground,
+    titleSize: s.titleSize,
+    titlePosition: s.titlePosition,
+    titleFont: s.titleFont,
+    narration: s.narration,
+    splitScreen: s.splitScreen,
     cropMode: s.cropMode,
+    cropFocus: s.cropFocus,
     music: s.music,
     watermark: s.watermark,
     watermarkPosition: s.watermarkPosition,
     watermarkSize: s.watermarkSize,
     watermarkOpacity: s.watermarkOpacity,
   };
+}
+
+export function renderStyleOverrides(base: GenerationSettings, style: RenderStyle): string | null {
+  const defaults = pickRenderStyle(base);
+  const validated = pickRenderStyle(effectiveClipSettings(base, JSON.stringify(style)));
+  const overrides = Object.entries(validated).filter(([key, value]) =>
+    key === "splitScreen" ? JSON.stringify(value) !== JSON.stringify(defaults.splitScreen)
+      : value !== defaults[key as keyof RenderStyle]);
+  return overrides.length ? JSON.stringify(Object.fromEntries(overrides)) : null;
 }
 
 /**

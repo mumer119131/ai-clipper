@@ -13,14 +13,14 @@ sampled frame, and emits a smoothed track of the normalized horizontal center
 
 Detection uses OpenCV YuNet (DNN) when the model is present, else the bundled
 Haar cascade. On any failure it exits 0 with hasFaces=false and an empty track
-so the caller can fall back to a plain center crop.
+so the caller can preserve the full frame.
 """
 import json
 import os
 import sys
 
-SAMPLE_FPS = 3.0          # detections per second
-DETECT_WIDTH = 640        # downscale frames to this width before detecting
+SAMPLE_FPS = 4.0          # detections per second
+DETECT_WIDTH = 960        # retain detail in small webcam faces
 EMA_ALPHA = 0.2           # smoothing: lower = steadier, slower to follow
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "models", "face_detection_yunet_2023mar.onnx")
 
@@ -42,6 +42,7 @@ def main():
     except Exception as e:  # opencv not installed
         emit({"hasFaces": False, "track": [], "error": f"opencv unavailable: {e}"})
 
+    cv2.setNumThreads(2)
     cap = cv2.VideoCapture(input_path)
     if not cap.isOpened():
         emit({"hasFaces": False, "track": [], "error": "could not open video"})
@@ -69,23 +70,66 @@ def main():
     if yunet is None:
         haar = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
 
-    raw = []  # (t, x_norm) for sample times where a face was found
+    tracks = []
 
-    # Seek to each sample timestamp so we only decode the frames we detect on,
-    # instead of demuxing the whole stream.
+    # Walk short clips forward. Repeated seeks can re-decode the same long GOP
+    # for every sample. Grab skipped frames without converting them to BGR.
     n_samples = max(1, int(duration * SAMPLE_FPS)) if duration else 1
+    frame_number = -1
     for i in range(n_samples):
-        t = i / SAMPLE_FPS
-        cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000.0)
-        ok, frame = cap.read()
+        target = round(i * fps / SAMPLE_FPS)
+        if target <= frame_number:
+            continue
+        while frame_number < target and cap.grab():
+            frame_number += 1
+        if frame_number < target:
+            break
+        t = frame_number / fps
+        ok, frame = cap.retrieve()
         if not ok or frame is None:
             continue
         small = cv2.resize(frame, (det_w, det_h))
-        cx = detect_center_x(small, det_w, det_h, yunet, haar, cv2)
-        if cx is not None:
-            raw.append((t, cx))
+        detections = detect_faces(small, det_w, det_h, yunet, haar, cv2)
+        matched = set()
+        for x, y, fw, fh, mouth in detections:
+            center = (float(x + fw / 2) / det_w, float(y + fh / 2) / det_h)
+            patch = mouth_patch(small, mouth, cv2)
+            nearby = [
+                (distance, j) for j, track in enumerate(tracks)
+                if j not in matched and t - track["last"] <= 1.0
+                and (distance := np.hypot(center[0] - track["center"][0],
+                                         center[1] - track["center"][1])) < 0.12
+            ]
+            if nearby:
+                _, j = min(nearby)
+                track = tracks[j]
+                if patch is not None and track["patch"] is not None:
+                    # Contrast-normalized lower-face change downweights static artwork
+                    # and uniform lighting changes. This is a motion cue, not lip sync.
+                    track["motion"].append(float(np.mean(np.abs(patch - track["patch"]))))
+            else:
+                j = len(tracks)
+                track = {"samples": [], "motion": []}
+                tracks.append(track)
+            matched.add(j)
+            track.update(last=t, center=center, patch=patch)
+            track["samples"].append((t, center[0]))
 
     cap.release()
+
+    eligible = [track for track in tracks if len(track["samples"]) >= max(3, n_samples * 0.5)]
+    raw = []
+    if eligible:
+        def activity(track):
+            return float(np.median(track["motion"])) if track["motion"] else 0.0
+
+        eligible.sort(key=activity, reverse=True)
+        best = eligible[0]
+        # Require facial activity even with one detection. A static portrait
+        # can be the only face the detector sees in a wide frame.
+        runner_up = activity(eligible[1]) if len(eligible) > 1 else 0.0
+        if activity(best) >= max(0.12, 1.35 * runner_up):
+            raw = best["samples"]
 
     if not raw:
         emit({
@@ -101,23 +145,32 @@ def main():
     })
 
 
-def detect_center_x(frame, w, h, yunet, haar, cv2):
-    """Return normalized x (0..1) of the largest face, or None."""
+def detect_faces(frame, w, h, yunet, haar, cv2):
+    """Return face boxes and lower-face regions centered on the mouth."""
     if yunet is not None:
         yunet.setInputSize((w, h))
         _, faces = yunet.detect(frame)
         if faces is None or len(faces) == 0:
-            return None
-        # faces[i] = [x, y, w, h, ...landmarks..., score]; pick the largest area
-        best = max(faces, key=lambda f: f[2] * f[3])
-        return float(best[0] + best[2] / 2.0) / w
+            return []
+        return [
+            (x, y, fw, fh, ((mx1 + mx2) / 2, (my1 + my2) / 2, fw, fh))
+            for x, y, fw, fh, _, _, _, _, _, _, mx1, my1, mx2, my2, _ in faces
+        ]
 
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     dets = haar.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40))
-    if len(dets) == 0:
+    return [(x, y, fw, fh, (x + fw / 2, y + fh * 0.72, fw, fh)) for x, y, fw, fh in dets]
+
+
+def mouth_patch(frame, mouth, cv2):
+    x, y, w, h = mouth
+    height, width = frame.shape[:2]
+    roi = frame[max(0, int(y - h * 0.16)):min(height, int(y + h * 0.16)),
+                max(0, int(x - w * 0.28)):min(width, int(x + w * 0.28))]
+    if roi.size == 0:
         return None
-    x, y, fw, fh = max(dets, key=lambda d: d[2] * d[3])
-    return float(x + fw / 2.0) / w
+    gray = cv2.cvtColor(cv2.resize(roi, (24, 16)), cv2.COLOR_BGR2GRAY).astype("float32")
+    return (gray - gray.mean()) / max(16.0, float(gray.std()))
 
 
 def smooth_track(raw, duration):

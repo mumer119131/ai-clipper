@@ -1,5 +1,7 @@
 import { db } from "@/lib/db";
 import { processJob } from "./runner";
+import { processYoutubeUpload } from "./youtube-upload";
+import { processDueTiktokPost } from "@/lib/tiktok-publishing";
 
 const globalState = globalThis as unknown as { __aiClipperWorker?: boolean };
 
@@ -13,6 +15,19 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function startWorker(): void {
   if (globalState.__aiClipperWorker) return;
   globalState.__aiClipperWorker = true;
+
+  async function pollPublishing(name: string, processNext: () => Promise<boolean>) {
+    for (;;) {
+      try {
+        if (!(await processNext())) await sleep(3000);
+      } catch (err) {
+        console.error(`[worker] ${name} queue error:`, err);
+        await sleep(5000);
+      }
+    }
+  }
+  void pollPublishing("YouTube", processYoutubeUpload);
+  void pollPublishing("TikTok", processDueTiktokPost);
 
   void (async () => {
     try {

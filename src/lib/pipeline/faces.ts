@@ -23,7 +23,7 @@ const SCRIPT = path.join(process.cwd(), "scripts", "detect_faces.py");
 /**
  * Run the face-detection helper on a downloaded clip to get a horizontal pan
  * track. Returns null if the Python env is missing or detection fails — the
- * caller falls back to a plain center crop.
+ * caller falls back to fitting the full frame.
  */
 export async function detectFaceTrack(clipPath: string): Promise<CropTrack | null> {
   const python = existsSync(VENV_PYTHON) ? VENV_PYTHON : "python3";

@@ -2,37 +2,43 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clapperboard, FolderOpen, Menu, Scissors, Settings } from "lucide-react";
-import { useState } from "react";
+import { useId, useTransition } from "react";
+import { ChevronDown, Clapperboard, FolderOpen, Plus, Settings, SlidersHorizontal } from "lucide-react";
+import { switchCreatorChannel } from "@/app/channel-actions";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { href: "/", label: "New Clips", icon: Scissors },
+  { href: "/", label: "Create clips", icon: Plus },
   { href: "/library", label: "Library", icon: FolderOpen },
+  { href: "/presets", label: "Presets", icon: SlidersHorizontal },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+function NavLinks({ mobile = false }: { mobile?: boolean }) {
   const pathname = usePathname();
+
   return (
-    <nav className="flex flex-col gap-1 px-3" aria-label="Main navigation">
+    <nav
+      aria-label="Main navigation"
+      className={mobile ? "grid grid-cols-4 gap-1 px-3 py-1.5" : "flex flex-col gap-1.5 px-4"}
+    >
       {navItems.map(({ href, label, icon: Icon }) => {
-        const active =
-          href === "/" ? pathname === "/" || pathname.startsWith("/videos") : pathname.startsWith(href);
+        const exact = pathname === href;
+        const active = exact || (href === "/library" && pathname.startsWith("/videos/"));
         return (
           <Link
             key={href}
             href={href}
-            onClick={onNavigate}
-            aria-current={active ? "page" : undefined}
+            aria-current={exact ? "page" : active ? "location" : undefined}
             className={cn(
-              "flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-200",
+              "flex items-center rounded-xl font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              mobile ? "min-h-12 flex-col justify-center gap-1 px-1 text-xs" : "h-11 gap-3 px-3 text-sm",
               active
-                ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-soft"
-                : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
-            <Icon className="size-4.5 shrink-0" aria-hidden />
+            <Icon className="size-[18px] shrink-0" aria-hidden />
             {label}
           </Link>
         );
@@ -43,47 +49,63 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 
 function Brand() {
   return (
-    <Link href="/" className="flex items-center gap-2.5 px-6 py-5">
-      <span className="flex size-8 items-center justify-center rounded-lg bg-primary shadow-glow">
-        <Clapperboard className="size-4.5 text-primary-foreground" aria-hidden />
+    <Link
+      href="/"
+      className="flex w-fit items-center gap-2.5 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-primary text-primary-foreground">
+        <Clapperboard className="size-[19px]" aria-hidden />
       </span>
       <span className="text-base font-semibold tracking-tight">AI Clipper</span>
     </Link>
   );
 }
 
-export function AppSidebar() {
-  const [open, setOpen] = useState(false);
+type Channel = { id: string; name: string };
 
+function ChannelSwitcher({ channels, active, mobile }: { channels: Channel[]; active: Channel; mobile?: boolean }) {
+  const pathname = usePathname();
+  const [pending, startTransition] = useTransition();
+  const id = useId();
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className={mobile ? "sr-only" : "mb-2 block text-xs font-medium text-muted-foreground"}>Creator channel</label>
+      <div className="relative">
+        <span className="pointer-events-none absolute top-2 left-2 flex size-7 items-center justify-center rounded-md bg-primary/15 text-xs font-bold text-primary" aria-hidden>
+          {Array.from(active.name.trim())[0]?.toUpperCase()}
+        </span>
+        <select id={id} value={active.id} disabled={pending}
+          className="h-11 w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl border border-sidebar-border bg-sidebar-accent pr-8 pl-11 text-sm font-semibold text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          onChange={(event) => { const selected = event.target.value; startTransition(() => switchCreatorChannel(selected, pathname)); }}>
+          {channels.map((channel) => <option key={channel.id} value={channel.id}>{channel.name}</option>)}
+        </select>
+        <ChevronDown className="pointer-events-none absolute top-3.5 right-2.5 size-4 text-muted-foreground" aria-hidden />
+      </div>
+    </div>
+  );
+}
+
+export function AppSidebar({ channels, active }: { channels: Channel[]; active: Channel }) {
   return (
     <>
-      {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar md:flex">
-        <Brand />
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar md:flex">
+        <div className="px-5 pt-7 pb-5"><Brand /></div>
+        <div className="mx-4 mb-4 rounded-2xl border border-sidebar-border bg-background/40 p-3">
+          <ChannelSwitcher channels={channels} active={active} />
+          <Link href="/settings#channel" className="mt-1 inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-primary hover:underline">
+            <Settings className="size-4" aria-hidden /> Manage channels
+          </Link>
+        </div>
         <NavLinks />
-        <p className="mt-auto px-6 py-4 text-xs text-muted-foreground">
-          Long videos in, viral clips out.
-        </p>
       </aside>
 
-      {/* Mobile top bar */}
-      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-sidebar-border bg-sidebar/95 pr-2 backdrop-blur md:hidden">
+      <header className="fixed inset-x-0 top-0 z-30 grid h-16 grid-cols-[auto_minmax(0,1fr)] items-center gap-4 border-b border-sidebar-border bg-sidebar px-4 md:hidden">
         <Brand />
-        <button
-          type="button"
-          aria-label={open ? "Close menu" : "Open menu"}
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-          className="flex size-11 items-center justify-center rounded-lg text-foreground hover:bg-sidebar-accent"
-        >
-          <Menu className="size-5" aria-hidden />
-        </button>
+        <ChannelSwitcher channels={channels} active={active} mobile />
       </header>
-      {open && (
-        <div className="fixed inset-x-0 top-14 z-40 border-b border-sidebar-border bg-sidebar pb-3 pt-2 md:hidden">
-          <NavLinks onNavigate={() => setOpen(false)} />
-        </div>
-      )}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden">
+        <NavLinks mobile />
+      </div>
     </>
   );
 }

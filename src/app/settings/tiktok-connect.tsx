@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { disconnectTiktokAction } from "./tiktok-actions";
 
 export function TiktokConnect({
+  creatorChannelId,
   configured,
   displayName,
   connected,
 }: {
+  creatorChannelId: string;
   configured: boolean;
   displayName: string | null;
   connected: boolean;
@@ -43,7 +45,7 @@ export function TiktokConnect({
           disabled={pending}
           onClick={() =>
             startTransition(async () => {
-              await disconnectTiktokAction();
+              await disconnectTiktokAction(creatorChannelId);
               toast.success("TikTok disconnected.");
             })
           }
@@ -58,15 +60,14 @@ export function TiktokConnect({
   return (
     <div className="flex flex-col gap-3">
       <a
-        href="/api/tiktok/auth"
+        href={`/api/tiktok/auth?channel=${encodeURIComponent(creatorChannelId)}`}
         className="inline-flex h-10 w-fit items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
       >
         <Music2 className="size-4.5" aria-hidden />
         Connect TikTok
       </a>
       <p className="text-xs text-muted-foreground">
-        Unaudited apps post as <strong>private (only me)</strong> — flip to public in the TikTok app.
-        Only your sandbox target users can connect until the app is approved.
+        TikTok restricts unaudited apps to <strong>private (only me)</strong> posts.
       </p>
     </div>
   );

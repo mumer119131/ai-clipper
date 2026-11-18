@@ -30,6 +30,7 @@ type Mode = "now" | "schedule";
 
 export function PublishDialog({
   clipId,
+  destination,
   defaultTitle,
   defaultDescription,
   open,
@@ -37,6 +38,7 @@ export function PublishDialog({
   onPublished,
 }: {
   clipId: string;
+  destination: { channelId: string; channelTitle: string | null };
   defaultTitle: string;
   defaultDescription: string;
   open: boolean;
@@ -58,8 +60,6 @@ export function PublishDialog({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setLoadingMeta(true);
-    setMode("now");
     prepareClipMetadata(clipId)
       .then((meta) => {
         if (cancelled) return;
@@ -78,7 +78,7 @@ export function PublishDialog({
   useEffect(() => {
     if (mode !== "schedule" || when) return;
     let cancelled = false;
-    getScheduleSuggestion()
+    getScheduleSuggestion(clipId)
       .then((s) => {
         if (cancelled) return;
         setWhen(s.inputValue);
@@ -93,7 +93,7 @@ export function PublishDialog({
     return () => {
       cancelled = true;
     };
-  }, [mode, when]);
+  }, [clipId, mode, when]);
 
   async function run() {
     const tags = Array.from(description.matchAll(/#(\w+)/g)).map((m) => m[1]);
@@ -111,6 +111,7 @@ export function PublishDialog({
           tags,
           privacy,
           publishAtIso: mode === "schedule" ? pktInputToUtcIso(when) : undefined,
+          destinationChannelId: destination.channelId,
         }),
       });
       if (!res.body) throw new Error("no stream");
@@ -160,7 +161,7 @@ export function PublishDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <MonitorPlay className="size-5 text-primary" aria-hidden />
-            Publish to YouTube
+            Publish to {destination.channelTitle || "YouTube"}
           </DialogTitle>
           <DialogDescription>
             {loadingMeta ? (

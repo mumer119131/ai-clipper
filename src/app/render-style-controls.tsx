@@ -1,8 +1,10 @@
 "use client";
 
+import { useId, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -13,6 +15,9 @@ import {
 import {
   WATERMARK_MAX_LEN,
   WATERMARK_OPACITY_BOUNDS,
+  TITLE_FONT_SIZE,
+  TITLE_PLACEMENT,
+  TITLE_POSITIONS,
   type CaptionSize,
   type CaptionTemplate,
   type CropMode,
@@ -20,6 +25,7 @@ import {
   type WatermarkPosition,
 } from "@/lib/generation-settings";
 import { sliderValues } from "@/lib/slider-values";
+import { CLIP_FONTS, type ClipFont } from "@/lib/clip-fonts";
 import { cn } from "@/lib/utils";
 
 const TEMPLATES: { id: CaptionTemplate; name: string; description: string }[] = [
@@ -38,9 +44,10 @@ const SIZES: { id: CaptionSize; label: string }[] = [
 ];
 
 const CROP_STYLES: { id: CropMode; name: string; desc: string }[] = [
-  { id: "face", name: "Face", desc: "Follow the speaker" },
+  { id: "face", name: "Face", desc: "Track facial movement" },
   { id: "fill", name: "Fill", desc: "Crop to fill (center)" },
   { id: "blur", name: "Blur", desc: "Fit width, blurred bg" },
+  { id: "manual", name: "Manual", desc: "Set the horizontal crop" },
 ];
 
 const WATERMARK_CORNERS: { id: WatermarkPosition; label: string }[] = [
@@ -51,14 +58,14 @@ const WATERMARK_CORNERS: { id: WatermarkPosition; label: string }[] = [
 ];
 
 /** Miniature caption preview rendered with plain CSS, one per template. */
-export function TemplatePreview({ template }: { template: CaptionTemplate }) {
+function TemplatePreview({ template, color, highlight }: { template: CaptionTemplate; color: string; highlight: string }) {
   const base =
     "flex h-16 w-full items-end justify-center rounded-md bg-gradient-to-b from-slate-700 to-slate-900 pb-2";
   if (template === "bold") {
     return (
       <div className={base} aria-hidden>
-        <span className="text-[13px] font-black uppercase leading-none tracking-wide text-white [-webkit-text-stroke:0.6px_rgba(0,0,0,0.9)]">
-          THIS <span className="text-primary">CHANGES</span> ALL
+        <span className="text-[13px] font-black uppercase leading-none tracking-wide [-webkit-text-stroke:0.6px_rgba(0,0,0,0.9)]" style={{ color }}>
+          THIS <span style={{ color: highlight }}>CHANGES</span> ALL
         </span>
       </div>
     );
@@ -66,8 +73,8 @@ export function TemplatePreview({ template }: { template: CaptionTemplate }) {
   if (template === "boxed") {
     return (
       <div className={base} aria-hidden>
-        <span className="rounded bg-black/70 px-1.5 py-0.5 text-[12px] font-bold leading-none text-white">
-          this <span className="rounded bg-primary px-1 text-white">changes</span> all
+        <span className="rounded bg-black/70 px-1.5 py-0.5 text-[12px] font-bold leading-none" style={{ color }}>
+          this <span className="rounded px-1" style={{ background: highlight }}>changes</span> all
         </span>
       </div>
     );
@@ -75,8 +82,8 @@ export function TemplatePreview({ template }: { template: CaptionTemplate }) {
   if (template === "pop") {
     return (
       <div className={base} aria-hidden>
-        <span className="text-[13px] font-black uppercase leading-none text-white [-webkit-text-stroke:0.6px_rgba(0,0,0,0.9)]">
-          THIS <span className="rounded bg-primary px-1 text-white">CHANGES</span> ALL
+        <span className="text-[13px] font-black uppercase leading-none [-webkit-text-stroke:0.6px_rgba(0,0,0,0.9)]" style={{ color }}>
+          THIS <span className="rounded px-1" style={{ background: highlight }}>CHANGES</span> ALL
         </span>
       </div>
     );
@@ -85,10 +92,10 @@ export function TemplatePreview({ template }: { template: CaptionTemplate }) {
     return (
       <div className={base} aria-hidden>
         <span
-          className="text-[13px] font-extrabold uppercase leading-none text-primary"
-          style={{ textShadow: "0 0 5px currentColor, 0 0 11px currentColor" }}
+          className="text-[13px] font-extrabold uppercase leading-none"
+          style={{ color: highlight, textShadow: "0 0 5px currentColor, 0 0 11px currentColor" }}
         >
-          THIS <span className="text-white">CHANGES</span> ALL
+          THIS <span style={{ color }}>CHANGES</span> ALL
         </span>
       </div>
     );
@@ -96,7 +103,7 @@ export function TemplatePreview({ template }: { template: CaptionTemplate }) {
   if (template === "gradient") {
     return (
       <div className={base} aria-hidden>
-        <span className="bg-gradient-to-b from-primary to-blue-600 bg-clip-text text-[13px] font-black uppercase leading-none text-transparent drop-shadow">
+        <span className="bg-clip-text text-[13px] font-black uppercase leading-none text-transparent drop-shadow" style={{ backgroundImage: `linear-gradient(${color}, ${highlight})` }}>
           THIS CHANGES ALL
         </span>
       </div>
@@ -104,9 +111,43 @@ export function TemplatePreview({ template }: { template: CaptionTemplate }) {
   }
   return (
     <div className={base} aria-hidden>
-      <span className="text-[12px] font-semibold leading-none text-white/90 drop-shadow">
-        this changes <span className="text-white/40">everything</span>
+      <span className="text-[12px] font-semibold leading-none drop-shadow" style={{ color }}>
+        this <span style={{ color: highlight }}>changes</span> <span className="opacity-45">everything</span>
       </span>
+    </div>
+  );
+}
+
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (color: string) => void }) {
+  const id = useId();
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <div className="flex items-center gap-2.5">
+        <Input id={id} type="color" className="h-11 w-14 cursor-pointer p-1.5" value={value} onChange={(event) => onChange(event.currentTarget.value.toUpperCase())} />
+        <span className="font-mono text-xs text-muted-foreground">{value}</span>
+      </div>
+    </div>
+  );
+}
+
+function FontField({ label, value, onChange }: { label: string; value: ClipFont; onChange: (font: ClipFont) => void }) {
+  const id = useId();
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Select<ClipFont> value={value}
+        items={Object.entries(CLIP_FONTS).map(([key, font]) => ({ value: key as ClipFont, label: font.family }))}
+        onValueChange={(font) => { if (font) onChange(font); }}>
+        <SelectTrigger id={id} className="w-full data-[size=default]:h-11">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.entries(CLIP_FONTS).map(([key, font]) => (
+            <SelectItem key={key} value={key}>{font.family}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }
@@ -119,15 +160,38 @@ export function RenderStyleControls({
   value,
   onChange,
   musicTracks,
+  splitEditor,
+  splitEnabled,
 }: {
   value: RenderStyle;
   onChange: (patch: Partial<RenderStyle>) => void;
   musicTracks: string[];
+  splitEditor?: ReactNode;
+  splitEnabled?: boolean;
 }) {
+  const titleToggleId = useId();
+  const narrationId = useId();
+  const narrationHelpId = useId();
+  const titlePlacement = TITLE_PLACEMENT[value.titlePosition];
   return (
     <div className="flex flex-col gap-6">
+      <fieldset className="rounded-xl border border-border p-4">
+        <legend className="px-1 text-sm font-medium">Edit options</legend>
+        <div className="flex items-start justify-between gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor={narrationId}>Narration</Label>
+            <p id={narrationHelpId} className="text-xs text-muted-foreground">
+              Read the hook aloud with subtitles before playback. Split-screen uses a slow-motion preview.
+            </p>
+          </div>
+          <Switch id={narrationId} aria-describedby={narrationHelpId}
+            checked={value.narration} onCheckedChange={(narration) => onChange({ narration })} />
+        </div>
+        {splitEditor}
+      </fieldset>
       {/* Caption template */}
       <div className="grid gap-3">
+        <FontField label="Caption font" value={value.captionFont} onChange={(captionFont) => onChange({ captionFont })} />
         <Label className="font-medium">Caption style</Label>
         <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Caption style">
           {TEMPLATES.map((tpl) => {
@@ -139,6 +203,7 @@ export function RenderStyleControls({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => onChange({ template: tpl.id })}
+                style={{ fontFamily: `"Clip ${CLIP_FONTS[value.captionFont].family}", sans-serif` }}
                 className={cn(
                   "flex flex-col gap-2 rounded-lg border p-2.5 text-left transition-colors",
                   selected
@@ -146,8 +211,8 @@ export function RenderStyleControls({
                     : "border-border bg-muted/30 hover:border-muted-foreground/40",
                 )}
               >
-                <TemplatePreview template={tpl.id} />
-                <div>
+                <TemplatePreview template={tpl.id} color={value.captionColor} highlight={value.captionHighlight} />
+                <div className="font-sans">
                   <p className="text-sm font-medium">{tpl.name}</p>
                   <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
                     {tpl.description}
@@ -183,10 +248,72 @@ export function RenderStyleControls({
         </div>
       </div>
 
+      <div className="grid grid-cols-2 gap-4">
+        <ColorField label="Caption text" value={value.captionColor} onChange={(captionColor) => onChange({ captionColor })} />
+        <ColorField label="Active word" value={value.captionHighlight} onChange={(captionHighlight) => onChange({ captionHighlight })} />
+      </div>
+
+      <fieldset className="grid gap-4 rounded-xl border border-border p-4">
+        <legend className="px-1 text-sm font-medium">Title banner</legend>
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor={titleToggleId}>Show title throughout clip</Label>
+          <Switch id={titleToggleId} checked={value.showTitle} onCheckedChange={(showTitle) => onChange({ showTitle })} />
+        </div>
+        {value.showTitle && (
+          <>
+            <FontField label="Title font" value={value.titleFont} onChange={(titleFont) => onChange({ titleFont })} />
+            <div className="grid grid-cols-2 gap-4">
+              <ColorField label="Title text" value={value.titleColor} onChange={(titleColor) => onChange({ titleColor })} />
+              <ColorField label="Title background" value={value.titleBackground} onChange={(titleBackground) => onChange({ titleBackground })} />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label>Title size</Label>
+              <div className="flex rounded-lg border border-border p-0.5" role="group" aria-label="Title size">
+                {SIZES.map((size) => (
+                  <button
+                    key={size.id}
+                    type="button"
+                    aria-label={{ sm: "Small", md: "Medium", lg: "Large" }[size.id]}
+                    aria-pressed={value.titleSize === size.id}
+                    onClick={() => onChange({ titleSize: size.id })}
+                    className={cn("size-11 rounded-md text-sm font-medium transition-colors",
+                      value.titleSize === size.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}
+                  >
+                    {size.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label>Title position</Label>
+              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Title position">
+                {TITLE_POSITIONS.map((position) => (
+                  <button key={position} type="button" aria-pressed={value.titlePosition === position}
+                    onClick={() => onChange({ titlePosition: position })}
+                    className={cn("min-h-11 rounded-lg border px-2 text-sm font-medium capitalize",
+                      value.titlePosition === position ? "border-primary bg-primary/10" : "border-border hover:bg-muted")}>
+                    {position}
+                  </button>
+                ))}
+              </div>
+              <div className="relative mx-auto aspect-[9/16] w-32 overflow-hidden rounded-lg bg-gradient-to-b from-slate-700 to-slate-900"
+                role="img" aria-label={`Title banner preview, ${value.titlePosition}`}>
+                <span aria-hidden="true" className="absolute inset-x-2 rounded-md px-1 py-1 text-center font-bold leading-tight"
+                  style={{ top: `${titlePlacement.percent}%`, transform: `translateY(${titlePlacement.offset}%)`,
+                    color: value.titleColor, background: value.titleBackground,
+                    fontFamily: `"Clip ${CLIP_FONTS[value.titleFont].family}", sans-serif`, fontSize: TITLE_FONT_SIZE[value.titleSize] / 5 }}>
+                  Watch what happens next
+                </span>
+              </div>
+            </div>
+          </>
+        )}
+      </fieldset>
+
       {/* Crop style */}
-      <div className="grid gap-2">
+      {!splitEnabled && <div className="grid gap-2">
         <Label className="font-medium">Crop style</Label>
-        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Crop style">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Crop style">
           {CROP_STYLES.map((c) => {
             const selected = value.cropMode === c.id;
             return (
@@ -213,10 +340,27 @@ export function RenderStyleControls({
           {value.cropMode === "blur"
             ? "Shows the full width with a blurred fill top & bottom — nothing cropped off the sides."
             : value.cropMode === "face"
-              ? "Pans the vertical frame to keep the speaker centered (needs face detection)."
-              : "Center-crops the sides to fill the vertical frame."}
+              ? "Follows facial movement. Fits the full width when tracking is uncertain."
+              : value.cropMode === "manual"
+                ? "Choose which part of the frame stays in view."
+                : "Center-crops the sides to fill the vertical frame."}
         </p>
-      </div>
+        {value.cropMode === "manual" && (
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Left</span><span>{Math.round(value.cropFocus * 100)}%</span><span>Right</span>
+            </div>
+            <Slider
+              min={0}
+              max={1}
+              step={0.01}
+              value={[value.cropFocus]}
+              onValueChange={(vals) => onChange({ cropFocus: sliderValues(vals)[0] })}
+              aria-label="Horizontal crop position"
+            />
+          </div>
+        )}
+      </div>}
 
       {/* Background music */}
       <div className="grid gap-2">

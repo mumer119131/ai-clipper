@@ -1,21 +1,8 @@
-import { randomBytes } from "crypto";
-import { NextResponse } from "next/server";
 import { codeChallenge, getAuthUrl, isTiktokConfigured } from "@/lib/tiktok";
+import { startPublisherOAuth } from "@/lib/publisher-oauth";
 
 export const dynamic = "force-dynamic";
 
-const base = process.env.APP_URL ?? "http://localhost:3000";
-const cookieOpts = { httpOnly: true, sameSite: "lax" as const, maxAge: 600, path: "/" };
-
-/** Kick off the TikTok OAuth consent flow (CSRF state + PKCE verifier in cookies). */
-export async function GET() {
-  if (!isTiktokConfigured()) {
-    return NextResponse.redirect(new URL("/settings?tiktok=unconfigured", base));
-  }
-  const state = randomBytes(16).toString("hex");
-  const verifier = randomBytes(32).toString("hex"); // 64 chars — a valid PKCE verifier
-  const res = NextResponse.redirect(getAuthUrl(state, codeChallenge(verifier)));
-  res.cookies.set("tiktok_oauth_state", state, cookieOpts);
-  res.cookies.set("tiktok_code_verifier", verifier, cookieOpts);
-  return res;
+export async function GET(req: Request) {
+  return startPublisherOAuth(req, "tiktok", isTiktokConfigured(), (state, verifier) => getAuthUrl(state, codeChallenge(verifier)));
 }

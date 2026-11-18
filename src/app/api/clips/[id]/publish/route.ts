@@ -1,6 +1,9 @@
 import { db } from "@/lib/db";
 import { isRenderedPath } from "@/lib/pipeline/download";
+import { deletingProjects, manualYoutubeUploads, schedulingYoutubeClips } from "@/lib/pipeline/project-activity";
 import { getConnectedAccount, uploadClip } from "@/lib/youtube";
+import { youtubeErrorReasons, youtubeQuotaFailure, type YoutubeErrorResponse } from "@/lib/youtube-quota";
+import { youtubeClipDestination } from "@/lib/pipeline/youtube-schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +13,7 @@ type Body = {
   tags?: string[];
   privacy?: "private" | "unlisted" | "public";
   publishAtIso?: string;
+  destinationChannelId?: string;
 };
 
 /**
@@ -25,15 +29,32 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const stream = new ReadableStream({
     async start(controller) {
       const send = (obj: unknown) => controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
+      if (manualYoutubeUploads.has(id)) {
+        send({ type: "error", message: "This clip is already uploading." });
+        controller.close();
+        return;
+      }
+      if (schedulingYoutubeClips.has(id)) {
+        send({ type: "error", message: "This clip is being added to the YouTube queue." });
+        controller.close();
+        return;
+      }
+      manualYoutubeUploads.add(id);
       try {
-        const account = await getConnectedAccount();
-        if (!account) throw new Error("Connect a YouTube channel in Settings first.");
-
-        const clip = await db.clip.findUnique({ where: { id } });
+        const clip = await db.clip.findUnique({ where: { id }, include: { youtubeUpload: true, video: { select: { creatorChannelId: true } } } });
         if (!clip?.filePath || !isRenderedPath(clip.filePath)) {
           throw new Error("Only rendered clips can be published.");
         }
+        if (deletingProjects.has(clip.videoId)) throw new Error("This project is being deleted.");
         if (clip.youtubeId) throw new Error("This clip is already published or scheduled.");
+        if (clip.youtubeUpload) {
+          throw new Error("This clip is already in the YouTube queue.");
+        }
+        const creatorChannelId = clip.video.creatorChannelId;
+        const account = await getConnectedAccount(creatorChannelId);
+        if (!account?.channelId || account.channelId !== body.destinationChannelId) {
+          throw new Error("The YouTube connection changed. Refresh this project before publishing.");
+        }
 
         const title = String(body.title ?? "").trim();
         if (!title) throw new Error("A title is required.");
@@ -48,11 +69,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           }
           publishAt = d.toISOString();
           scheduledAt = d;
+          const gte = new Date(Math.floor(d.getTime() / 60_000) * 60_000);
+          const lt = new Date(gte.getTime() + 60_000);
+          const [queued, published] = await Promise.all([
+            db.youtubeUpload.findFirst({ where: { channelId: account.channelId, slot: { gte, lt } }, select: { clipId: true } }),
+            db.clip.findFirst({ where: { ...youtubeClipDestination(creatorChannelId, account.channelId), scheduledAt: { gte, lt } }, select: { id: true } }),
+          ]);
+          if (queued || published) throw new Error("This YouTube channel already has a clip reserved for that time.");
         }
 
         send({ type: "progress", value: 0 });
         let lastPct = -1;
         const { videoId, url } = await uploadClip({
+          creatorChannelId,
+          channelId: account.channelId,
           filePath: clip.filePath,
           title,
           description: String(body.description ?? ""),
@@ -70,16 +100,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
         await db.clip.update({
           where: { id },
-          data: { youtubeId: videoId, youtubeUrl: url, scheduledAt },
+          data: { youtubeId: videoId, youtubeChannelId: account.channelId, youtubeUrl: url, scheduledAt },
         });
         send({ type: "done", url, scheduled: Boolean(publishAt) });
       } catch (err) {
         const raw = err instanceof Error ? err.message : String(err);
         let message = raw.slice(0, 250);
-        if (/quota/i.test(raw)) message = "YouTube upload quota exceeded for today (~6 uploads/day).";
+        const response = (err as { response?: { data?: YoutubeErrorResponse } } | null)?.response;
+        const quota = youtubeQuotaFailure(youtubeErrorReasons(response?.data));
+        if (quota) message = quota.message;
+        else if (/quota/i.test(raw)) message = "YouTube upload quota exceeded. Try again after the quota resets.";
         else if (/invalid_grant|token/i.test(raw)) message = "YouTube session expired — reconnect in Settings.";
         send({ type: "error", message });
       } finally {
+        manualYoutubeUploads.delete(id);
         controller.close();
       }
     },

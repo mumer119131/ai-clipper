@@ -1,8 +1,9 @@
 import { execFile } from "child_process";
 import { promisify } from "util";
-import { mkdtemp, readFile, readdir, rm } from "fs/promises";
+import { mkdtemp, readFile, rm } from "fs/promises";
 import { tmpdir } from "os";
 import path from "path";
+import { fetchYoutubeInfo, preferredCaptionTrack } from "@/lib/ytdlp";
 import type { Segment, Word } from "./types";
 
 const exec = promisify(execFile);
@@ -15,11 +16,14 @@ type Json3Event = {
 
 /**
  * Fetch the video's captions with yt-dlp in YouTube's json3 format, which
- * carries per-word timings for auto-generated subs. Prefers manual subs,
- * falls back to auto-captions; prefers English, falls back to whatever
- * language exists.
+ * carries per-word timings for auto-generated subs. Request just one track
+ * so a failed download for an unrelated translation cannot block the job.
  */
 export async function fetchYoutubeTranscript(url: string): Promise<{ segments: Segment[]; source: string; language: string }> {
+  const track = preferredCaptionTrack(await fetchYoutubeInfo(url));
+  if (!track) throw new Error("This video has no usable captions. Try a YouTube video with captions.");
+
+  const { language, automatic } = track;
   const dir = await mkdtemp(path.join(tmpdir(), "ai-clipper-subs-"));
   try {
     await exec(
@@ -27,10 +31,10 @@ export async function fetchYoutubeTranscript(url: string): Promise<{ segments: S
       [
         "--skip-download",
         "--no-playlist",
-        "--write-subs",
-        "--write-auto-subs",
+        automatic ? "--no-write-subs" : "--write-subs",
+        automatic ? "--write-auto-subs" : "--no-write-auto-subs",
         "--sub-langs",
-        "en.*,en,-live_chat",
+        `^${language}$`,
         "--sub-format",
         "json3",
         "-o",
@@ -40,38 +44,11 @@ export async function fetchYoutubeTranscript(url: string): Promise<{ segments: S
       { timeout: 180_000, maxBuffer: 16 * 1024 * 1024 },
     );
 
-    let files = (await readdir(dir)).filter((f) => f.endsWith(".json3"));
-    if (files.length === 0) {
-      // No English captions — retry with all languages and take the first
-      await exec(
-        "yt-dlp",
-        [
-          "--skip-download",
-          "--no-playlist",
-          "--write-subs",
-          "--write-auto-subs",
-          "--sub-langs",
-          "all,-live_chat",
-          "--sub-format",
-          "json3",
-          "-o",
-          path.join(dir, "subs"),
-          url,
-        ],
-        { timeout: 180_000, maxBuffer: 16 * 1024 * 1024 },
-      );
-      files = (await readdir(dir)).filter((f) => f.endsWith(".json3"));
-    }
-    if (files.length === 0) {
-      throw new Error(
-        "This video has no captions. Whisper transcription for caption-less videos is coming in a later phase.",
-      );
-    }
-
-    // subs.<lang>.json3 — prefer an "en" variant if several were written
-    const file = files.find((f) => /\.en([-.].*)?\.json3$/.test(f)) ?? files[0];
-    const language = file.replace(/^subs\./, "").replace(/\.json3$/, "");
-    const raw = JSON.parse(await readFile(path.join(dir, file), "utf8"));
+    const data = await readFile(path.join(dir, `subs.${language}.json3`), "utf8").catch((err) => {
+      if (err.code === "ENOENT") throw new Error("YouTube did not return the selected caption track. Try again.");
+      throw err;
+    });
+    const raw = JSON.parse(data);
     const segments = parseJson3(raw.events ?? []);
     if (segments.length === 0) throw new Error("Captions were empty after parsing.");
     return { segments, source: "youtube", language };

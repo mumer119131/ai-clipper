@@ -7,22 +7,47 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model CreatorChannel {
+  id           String  @id @default(cuid())
+  name         String
+  instagramUrl String?
+  facebookUrl  String?
+  contentContext String?
+  videos       Video[]
+}
+
 model Video {
   id        String   @id @default(cuid())
   ytId      String
   url       String
   title     String
   channel   String?
+  sourceDescription String?
   duration  Int // seconds
   thumbnail String?
   status    String   @default("pending") // pending | processing | ready | failed
   settings  String   @default("{}") // GenerationSettings JSON (see src/lib/generation-settings.ts)
+  autopilotKey String? @unique
+  autopilot String?
+  publishingPaused Boolean @default(false)
+  creatorChannelId String @default("default")
+  creatorChannel CreatorChannel @relation(fields: [creatorChannelId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   transcripts Transcript[]
   jobs        Job[]
   clips       Clip[]
+
+  @@index([creatorChannelId, updatedAt])
+}
+
+model GenerationPreset {
+  id        String   @id @default(cuid())
+  name      String
+  nameKey   String   @unique
+  settings  String
+  updatedAt DateTime @updatedAt
 }
 
 model Transcript {
@@ -69,29 +94,61 @@ model Clip {
   ytTitle       String? // AI-written YouTube title (cached)
   ytDescription String? // AI-written YouTube description (cached)
   youtubeId     String? // set once uploaded to YouTube
+  youtubeChannelId String? // destination of a confirmed upload
   youtubeUrl    String?
-  tiktokPublishId String? // set once posted to TikTok
+  tiktokPublishId String? // returned when TikTok accepts a submission
   tiktokUrl       String?
+  tiktokStatus    String? // scheduled | submitting | submitted | processing | published | failed
+  tiktokError     String?
+  tiktokCheckedAt DateTime?
+  tiktokOpenId    String? // account that submitted the post
+  tiktokScheduledAt DateTime?
+  tiktokSchedule   String? // approved caption, visibility, and creator username
   scheduledAt   DateTime? // intended publish time (YouTube publishAt); null = published now
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  youtubeUpload YoutubeUpload?
+
+  @@index([tiktokStatus, tiktokScheduledAt])
+}
+
+model YoutubeUpload {
+  clipId       String   @id
+  channelId    String
+  mode         String   // private | scheduled
+  status       String   @default("pending") // pending | uploading | checking | done | attention | skipped
+  scheduleSettings String? // posting slots and audience for a bulk-scheduled export
+  slot         DateTime?
+  session      String?
+  totalBytes   Int?
+  videoId      String?  // YouTube ID, saved before confirming processing
+  attempts     Int      @default(0)
+  nextAttempt  DateTime @default(now())
+  error        String?
+  createdAt    DateTime @default(now())
+
+  clip Clip @relation(fields: [clipId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, slot])
+  @@index([status, nextAttempt])
 }
 
 model YoutubeAccount {
-  id           String   @id @default("default") // single-row: one connected channel
+  id           String   @id @default("default") // creator workspace ID
   refreshToken String // encrypted (AES-256-GCM)
-  channelId    String?
+  channelId    String?  @unique
   channelTitle String?
+  autopilotPreset String?
   connectedAt  DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
 
 model TiktokAccount {
-  id           String   @id @default("default") // single-row: one connected account
+  id           String   @id @default("default") // creator workspace ID
   refreshToken String // encrypted (AES-256-GCM) — TikTok rotates these on refresh
-  openId       String?
+  openId       String?  @unique
   displayName  String?
   connectedAt  DateTime @default(now())
   updatedAt    DateTime @updatedAt

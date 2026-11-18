@@ -27,11 +27,15 @@ function slotUtcMs(y: number, mo: number, day: number, h: number, m: number): nu
 }
 
 /** All slot times (UTC ms) over the next `days`, in chronological order. */
-export function upcomingSlots(fromMs: number = Date.now(), days = 21): number[] {
+export function upcomingSlots(
+  fromMs: number = Date.now(),
+  days = 21,
+  slots: ReadonlyArray<{ h: number; m: number }> = DAILY_SLOTS,
+): number[] {
   const { y, mo, day } = pktDayParts(fromMs);
   const out: number[] = [];
   for (let d = 0; d < days; d++) {
-    for (const s of DAILY_SLOTS) {
+    for (const s of slots) {
       const ms = slotUtcMs(y, mo, day + d, s.h, s.m);
       if (ms > fromMs + MIN_LEAD_MS) out.push(ms);
     }

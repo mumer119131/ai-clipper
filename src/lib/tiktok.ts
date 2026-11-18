@@ -3,7 +3,7 @@ import { createHash } from "crypto";
 import { createReadStream } from "fs";
 import { stat } from "fs/promises";
 import https from "https";
-import { Transform } from "stream";
+import { pipeline, Transform } from "stream";
 import { db } from "@/lib/db";
 import { decrypt, encrypt } from "@/lib/crypto";
 
@@ -16,11 +16,17 @@ const SCOPES = ["user.info.basic", "video.publish"];
 const APP_URL = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 export const REDIRECT_URI = `${APP_URL}/api/tiktok/callback`;
 
-export type TiktokPrivacy =
-  | "PUBLIC_TO_EVERYONE"
-  | "MUTUAL_FOLLOW_FRIENDS"
-  | "FOLLOWER_OF_CREATOR"
-  | "SELF_ONLY";
+const PRIVACY_OPTIONS = [
+  "PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY",
+] as const;
+export type TiktokPrivacy = (typeof PRIVACY_OPTIONS)[number];
+
+export type TiktokCreator = {
+  username: string;
+  nickname: string;
+  privacyOptions: TiktokPrivacy[];
+  maxDuration: number;
+};
 
 export function isTiktokConfigured(): boolean {
   return Boolean(process.env.TIKTOK_CLIENT_KEY?.trim() && process.env.TIKTOK_CLIENT_SECRET?.trim());
@@ -78,6 +84,7 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenRespon
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_key: key, client_secret: secret, ...params }).toString(),
+    signal: AbortSignal.timeout(15_000),
   });
   const json = (await res.json()) as TokenResponse;
   if (json.error) {
@@ -87,14 +94,14 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenRespon
 }
 
 /** Exchange the callback code (+ PKCE verifier) for tokens and persist the account. */
-export async function connectFromCode(code: string, codeVerifier: string): Promise<void> {
+export async function connectFromCode(code: string, codeVerifier: string, creatorChannelId: string): Promise<void> {
   const t = await tokenRequest({
     code,
     grant_type: "authorization_code",
     redirect_uri: REDIRECT_URI,
     code_verifier: codeVerifier,
   });
-  if (!t.access_token || !t.refresh_token) {
+  if (!t.access_token || !t.refresh_token || !t.open_id) {
     throw new Error("TikTok did not return the expected tokens.");
   }
 
@@ -111,9 +118,9 @@ export async function connectFromCode(code: string, codeVerifier: string): Promi
   }
 
   await db.tiktokAccount.upsert({
-    where: { id: "default" },
+    where: { id: creatorChannelId },
     create: {
-      id: "default",
+      id: creatorChannelId,
       refreshToken: encrypt(t.refresh_token),
       openId: t.open_id ?? null,
       displayName,
@@ -126,33 +133,56 @@ export async function connectFromCode(code: string, codeVerifier: string): Promi
   });
 }
 
-export async function getConnectedAccount() {
-  return db.tiktokAccount.findUnique({ where: { id: "default" } });
+export async function getConnectedAccount(creatorChannelId: string) {
+  return db.tiktokAccount.findUnique({ where: { id: creatorChannelId } });
 }
 
-export async function disconnectTiktok(): Promise<void> {
-  await db.tiktokAccount.deleteMany({});
+export async function disconnectTiktok(creatorChannelId: string): Promise<void> {
+  await db.tiktokAccount.deleteMany({ where: { id: creatorChannelId } });
 }
 
-/**
- * Fresh access token from the stored refresh token. TikTok ROTATES refresh
- * tokens on every refresh, so we persist the new one each time.
- */
-async function accessToken(): Promise<string> {
-  const account = await getConnectedAccount();
-  if (!account) throw new Error("No TikTok account connected.");
-  const t = await tokenRequest({
-    grant_type: "refresh_token",
-    refresh_token: decrypt(account.refreshToken),
-  });
-  if (!t.access_token) throw new Error("TikTok session expired — reconnect in Settings.");
-  if (t.refresh_token) {
-    await db.tiktokAccount.update({
-      where: { id: "default" },
-      data: { refreshToken: encrypt(t.refresh_token) },
-    });
+type ConnectedAccount = NonNullable<Awaited<ReturnType<typeof getConnectedAccount>>>;
+type CachedToken = { key: string; value: Promise<string>; expiresAt: number };
+const runtime = globalThis as typeof globalThis & { tiktokAccessTokens?: Map<string, CachedToken> };
+const tokenCache = runtime.tiktokAccessTokens ??= new Map<string, CachedToken>();
+
+/** Reuse the access token and share an in-flight refresh across status and posting requests. */
+function accessToken(account: ConnectedAccount): Promise<string> {
+  const cached = tokenCache.get(account.id);
+  if (cached?.key === account.refreshToken && cached.expiresAt > Date.now()) return cached.value;
+
+  const entry: CachedToken = {
+    key: account.refreshToken,
+    expiresAt: Infinity,
+    value: Promise.resolve().then(refresh),
+  };
+  tokenCache.set(account.id, entry);
+  return entry.value;
+
+  async function refresh() {
+    try {
+      const currentToken = decrypt(account.refreshToken);
+      const t = await tokenRequest({
+        grant_type: "refresh_token",
+        refresh_token: currentToken,
+      });
+      if (!t.access_token) throw new Error("TikTok session expired — reconnect in Settings.");
+      if (t.refresh_token && t.refresh_token !== currentToken) {
+        const nextKey = encrypt(t.refresh_token);
+        const { count } = await db.tiktokAccount.updateMany({
+          where: { id: account.id, refreshToken: account.refreshToken },
+          data: { refreshToken: nextKey },
+        });
+        if (!count) throw new Error("The connected TikTok account changed. Try again.");
+        entry.key = nextKey;
+      }
+      entry.expiresAt = Date.now() + Math.max(1, (t.expires_in ?? 60) - 30) * 1000;
+      return t.access_token;
+    } catch (err) {
+      if (tokenCache.get(account.id) === entry) tokenCache.delete(account.id);
+      throw err;
+    }
   }
-  return t.access_token;
 }
 
 async function ttPost<T>(path: string, token: string, body: unknown): Promise<T> {
@@ -163,13 +193,45 @@ async function ttPost<T>(path: string, token: string, body: unknown): Promise<T>
       "Content-Type": "application/json; charset=UTF-8",
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
   });
   const json = (await res.json()) as { data?: T; error?: { code?: string; message?: string } };
-  if (json.error && json.error.code && json.error.code !== "ok") {
-    throw new Error(`TikTok: ${json.error.message || json.error.code}`);
+  if (!res.ok || (json.error?.code && json.error.code !== "ok") || !json.data) {
+    throw new Error(`TikTok: ${json.error?.message || json.error?.code || res.status}`);
   }
-  return json.data as T;
+  return json.data;
 }
+
+async function queryCreator(token: string) {
+  const info = await ttPost<{
+    creator_username?: string;
+    creator_nickname?: string;
+    privacy_level_options?: string[];
+    max_video_post_duration_sec?: number;
+    comment_disabled?: boolean;
+    duet_disabled?: boolean;
+    stitch_disabled?: boolean;
+  }>("/v2/post/publish/creator_info/query/", token, {});
+  if (!info.creator_username || !info.max_video_post_duration_sec) {
+    throw new Error("TikTok did not return the connected account’s posting settings.");
+  }
+  return {
+    username: info.creator_username,
+    nickname: info.creator_nickname || info.creator_username,
+    privacyOptions: PRIVACY_OPTIONS.filter((option) => info.privacy_level_options?.includes(option)),
+    maxDuration: info.max_video_post_duration_sec,
+    disableComment: Boolean(info.comment_disabled),
+    disableDuet: Boolean(info.duet_disabled),
+    disableStitch: Boolean(info.stitch_disabled),
+  };
+}
+
+export async function getTiktokCreator(account: ConnectedAccount): Promise<TiktokCreator> {
+  const { username, nickname, privacyOptions, maxDuration } = await queryCreator(await accessToken(account));
+  return { username, nickname, privacyOptions, maxDuration };
+}
+
+export class TiktokUploadRejected extends Error {}
 
 /** PUT the file to TikTok's signed upload URL (single chunk), reporting bytes sent. */
 function uploadFile(
@@ -205,54 +267,44 @@ function uploadFile(
         res.on("end", () => {
           const status = res.statusCode ?? 0;
           if (status >= 200 && status < 300) resolve();
-          else
-            reject(
-              new Error(
-                `TikTok upload failed (${status}): ${Buffer.concat(chunks).toString().slice(0, 200)}`,
-              ),
-            );
+          else {
+            const message = `TikTok upload failed (${status}): ${Buffer.concat(chunks).toString().slice(0, 200)}`;
+            const ErrorType = status >= 400 && status < 500 && status !== 408 ? TiktokUploadRejected : Error;
+            reject(new ErrorType(message));
+          }
         });
       },
     );
     req.on("error", reject);
-    createReadStream(filePath).pipe(counter).pipe(req);
+    req.setTimeout(60_000, () => req.destroy(new Error("TikTok upload timed out.")));
+    pipeline(createReadStream(filePath), counter, req, (err) => {
+      if (err) reject(err);
+    });
   });
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-export type PublishResult = { publishId: string; url: string | null };
-
-/**
- * Direct-post a rendered clip to TikTok: query creator info (required, and it
- * tells us which privacy levels are allowed), init the upload, PUT the file,
- * then poll until TikTok finishes processing.
- */
-export async function publishClip(opts: {
+/** Persist the submission ID before sending bytes so status can be recovered after disconnects. */
+export async function submitTiktokClip(opts: {
+  account: ConnectedAccount;
+  creatorUsername: string;
   filePath: string;
+  duration: number;
   caption: string;
-  privacy?: TiktokPrivacy;
+  privacy: string;
+  onSubmitted: (publishId: string) => Promise<void>;
   onProgress?: (fraction: number) => void;
-  onStatus?: (status: string) => void;
-}): Promise<PublishResult> {
-  const token = await accessToken();
+}): Promise<string> {
+  const token = await accessToken(opts.account);
+  const creator = await queryCreator(token);
+  if (creator.username !== opts.creatorUsername) {
+    throw new Error("The connected TikTok account changed. Reopen the posting dialog.");
+  }
+  const privacy = creator.privacyOptions.find((option) => option === opts.privacy);
+  if (!privacy) throw new Error("TikTok no longer offers that visibility. Reopen the posting dialog.");
+  if (opts.duration > creator.maxDuration) {
+    throw new Error(`This TikTok account accepts videos up to ${creator.maxDuration} seconds.`);
+  }
 
-  // 1. Creator info — mandatory before a direct post; returns allowed privacy
-  //    levels (unaudited/sandbox apps are typically limited to SELF_ONLY).
-  const info = await ttPost<{ privacy_level_options?: string[] }>(
-    "/v2/post/publish/creator_info/query/",
-    token,
-    undefined,
-  );
-  const allowed = info?.privacy_level_options ?? ["SELF_ONLY"];
-  const privacy =
-    opts.privacy && allowed.includes(opts.privacy)
-      ? opts.privacy
-      : allowed.includes("SELF_ONLY")
-        ? "SELF_ONLY"
-        : allowed[0];
-
-  // 2. Init the direct post (single chunk — our clips are small)
   const size = (await stat(opts.filePath)).size;
   const init = await ttPost<{ publish_id: string; upload_url: string }>(
     "/v2/post/publish/video/init/",
@@ -261,9 +313,9 @@ export async function publishClip(opts: {
       post_info: {
         title: opts.caption.slice(0, 2200),
         privacy_level: privacy,
-        disable_comment: false,
-        disable_duet: false,
-        disable_stitch: false,
+        disable_comment: creator.disableComment,
+        disable_duet: creator.disableDuet,
+        disable_stitch: creator.disableStitch,
       },
       source_info: {
         source: "FILE_UPLOAD",
@@ -274,29 +326,31 @@ export async function publishClip(opts: {
     },
   );
 
-  // 3. Upload the bytes
+  if (!init.publish_id || !init.upload_url) throw new Error("TikTok did not return an upload session.");
+  await opts.onSubmitted(init.publish_id);
   await uploadFile(init.upload_url, opts.filePath, size, opts.onProgress);
-  opts.onStatus?.("processing");
+  return init.publish_id;
+}
 
-  // 4. Poll until done (uploads land in the account; SELF_ONLY has no public URL)
-  for (let i = 0; i < 40; i++) {
-    await sleep(2500);
-    const st = await ttPost<{ status?: string; fail_reason?: string; publicaly_available_post_id?: string[] }>(
-      "/v2/post/publish/status/fetch/",
-      token,
-      { publish_id: init.publish_id },
-    );
-    const status = st?.status ?? "PROCESSING_UPLOAD";
-    opts.onStatus?.(status);
-    if (status === "PUBLISH_COMPLETE") {
-      const postId = st?.publicaly_available_post_id?.[0];
-      const url = postId ? `https://www.tiktok.com/@me/video/${postId}` : null;
-      return { publishId: init.publish_id, url };
-    }
-    if (status === "FAILED") {
-      throw new Error(`TikTok publish failed: ${st?.fail_reason ?? "unknown reason"}`);
-    }
+export async function getTiktokPostStatus(account: ConnectedAccount, publishId: string) {
+  const token = await accessToken(account);
+  const post = await ttPost<{
+    status?: string;
+    fail_reason?: string;
+    publicaly_available_post_id?: string[];
+  }>("/v2/post/publish/status/fetch/", token, { publish_id: publishId });
+
+  if (post.status === "FAILED") {
+    return { status: "failed", error: post.fail_reason ?? "TikTok couldn’t publish this clip." } as const;
   }
-  // Still processing after our polling window — treat as submitted.
-  return { publishId: init.publish_id, url: null };
+  if (post.status === "PUBLISH_COMPLETE") {
+    const postId = post.publicaly_available_post_id?.[0];
+    const creator = postId ? await queryCreator(token).catch(() => null) : null;
+    const url = creator ? `https://www.tiktok.com/@${encodeURIComponent(creator.username)}/video/${postId}` : null;
+    return { status: "published", url } as const;
+  }
+  if (post.status === "PROCESSING_DOWNLOAD") {
+    return { status: "processing" } as const;
+  }
+  return null;
 }

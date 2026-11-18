@@ -1,19 +1,57 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   AbsoluteFill,
+  Audio,
+  Freeze,
   OffthreadVideo,
+  Sequence,
   interpolate,
-  spring,
+  staticFile,
   useCurrentFrame,
+  useDelayRender,
   useVideoConfig,
 } from "remotion";
-import { loadFont } from "@remotion/google-fonts/Inter";
 import { Captions } from "./Captions";
-import type { ClipProps, CropTrack, WatermarkPosition } from "./props";
+import { clipFrames, splitIntroPlaybackRate, type ClipProps, type CropTrack, type WatermarkPosition } from "./props";
+import { TITLE_FONT_SIZE, TITLE_PLACEMENT } from "../src/lib/generation-settings";
+import { CLIP_FONTS, type ClipFont } from "../src/lib/clip-fonts";
+import { CAPTION_FONT_SIZE } from "./caption-pages";
+import { SplitScreenLayout } from "../src/components/split-screen-layout";
 
-const { fontFamily } = loadFont("normal", { weights: ["700", "800", "900"] });
+const loadedFonts = new Map<ClipFont, Promise<FontFace>>();
 
-const HOOK_SECONDS = 3.2;
+function clipFontFamily(font: ClipFont) {
+  return `"Clip ${CLIP_FONTS[font].family}", sans-serif`;
+}
+
+function useClipFonts(captionFont: ClipFont, titleFont: ClipFont) {
+  const { delayRender, continueRender, cancelRender } = useDelayRender();
+  const [handle] = useState(() => delayRender("Loading clip fonts"));
+  useEffect(() => {
+    let active = true;
+    const fonts = new Set<ClipFont>(["inter", captionFont, titleFont]);
+    Promise.all(Array.from(fonts, (font) => {
+      const existing = loadedFonts.get(font);
+      if (existing) return existing;
+      const { family, file, weight } = CLIP_FONTS[font];
+      const loaded = new FontFace(`Clip ${family}`, `url("${staticFile(`fonts/${file}`)}")`, { weight })
+        .load().then((face) => {
+          document.fonts.add(face);
+          return face;
+        });
+      loadedFonts.set(font, loaded);
+      return loaded;
+    })).then(() => {
+      if (active) continueRender(handle);
+    }, (error) => {
+      if (active) cancelRender(error);
+    });
+    return () => {
+      active = false;
+      continueRender(handle);
+    };
+  }, [captionFont, titleFont, handle, continueRender, cancelRender]);
+}
 
 /**
  * The source is landscape (16:9); the output is 9:16. Cover-fitting fills the
@@ -21,7 +59,7 @@ const HOOK_SECONDS = 3.2;
  * follows the face track so the speaker stays framed instead of being
  * center-cropped out.
  */
-const FaceAwareVideo: React.FC<{ videoSrc: string; crop: CropTrack }> = ({ videoSrc, crop }) => {
+const FaceAwareVideo: React.FC<{ videoSrc: string; crop: CropTrack; muted?: boolean }> = ({ videoSrc, crop, muted }) => {
   const frame = useCurrentFrame();
   const { fps, width: outW, height: outH } = useVideoConfig();
   const t = frame / fps;
@@ -35,6 +73,7 @@ const FaceAwareVideo: React.FC<{ videoSrc: string; crop: CropTrack }> = ({ video
     return (
       <OffthreadVideo
         src={videoSrc}
+        muted={muted}
         style={{ width: "100%", height: "100%", objectFit: "cover" }}
       />
     );
@@ -54,6 +93,7 @@ const FaceAwareVideo: React.FC<{ videoSrc: string; crop: CropTrack }> = ({ video
     <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
       <OffthreadVideo
         src={videoSrc}
+        muted={muted}
         style={{
           position: "absolute",
           height: outH,
@@ -73,7 +113,7 @@ const FaceAwareVideo: React.FC<{ videoSrc: string; crop: CropTrack }> = ({ video
  * blurred, zoomed copy of the same video. The background copy is muted so the
  * audio isn't doubled.
  */
-const BlurFitVideo: React.FC<{ videoSrc: string }> = ({ videoSrc }) => {
+const BlurFitVideo: React.FC<{ videoSrc: string; muted?: boolean }> = ({ videoSrc, muted }) => {
   // Each layer gets its own AbsoluteFill so they overlay — AbsoluteFill is a
   // flex column, so bare siblings would stack vertically instead of overlapping.
   return (
@@ -94,6 +134,7 @@ const BlurFitVideo: React.FC<{ videoSrc: string }> = ({ videoSrc }) => {
       <AbsoluteFill>
         <OffthreadVideo
           src={videoSrc}
+          muted={muted}
           style={{ width: "100%", height: "100%", objectFit: "contain" }}
         />
       </AbsoluteFill>
@@ -101,51 +142,43 @@ const BlurFitVideo: React.FC<{ videoSrc: string }> = ({ videoSrc }) => {
   );
 };
 
-const HookCard: React.FC<{ hook: string; accent: string }> = ({ hook, accent }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-
-  const enter = spring({ frame, fps, config: { damping: 14, stiffness: 180, mass: 0.8 } });
-  const exit = interpolate(
-    frame,
-    [Math.round((HOOK_SECONDS - 0.4) * fps), Math.round(HOOK_SECONDS * fps)],
-    [1, 0],
-    { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
-  );
-  if (exit <= 0) return null;
-
+const HookCard: React.FC<Pick<ClipProps, "titleColor" | "titleBackground" | "titleSize" | "titleFont" | "titlePosition"> & { hook: string }> = ({
+  hook, titleColor, titleBackground, titleSize, titleFont, titlePosition = "top",
+}) => {
+  const placement = TITLE_PLACEMENT[titlePosition];
   return (
     <div
       style={{
         position: "absolute",
-        top: "12%",
+        top: `${placement.percent}%`,
+        transform: `translateY(${placement.offset}%)`,
         left: 60,
         right: 60,
         display: "flex",
         justifyContent: "center",
-        opacity: Math.min(enter, exit),
-        transform: `translateY(${(1 - enter) * -40}px) scale(${0.9 + enter * 0.1})`,
       }}
     >
       <div
         style={{
-          background: "rgba(8, 12, 24, 0.82)",
-          border: `3px solid ${accent}`,
+          background: `${titleBackground}d1`,
+          border: `3px solid ${titleColor}40`,
           borderRadius: 28,
           padding: "28px 40px",
           maxWidth: "100%",
-          boxShadow: `0 12px 48px rgba(0,0,0,0.5), 0 0 0 6px ${accent}22`,
+          boxShadow: "0 12px 48px rgba(0,0,0,0.5)",
         }}
       >
         <p
           style={{
             margin: 0,
-            fontSize: 56,
+            fontSize: TITLE_FONT_SIZE[titleSize],
+            fontFamily: clipFontFamily(titleFont),
             lineHeight: 1.2,
             fontWeight: 800,
-            color: "#ffffff",
+            color: titleColor,
             textAlign: "center",
             textWrap: "balance",
+            overflowWrap: "anywhere",
           }}
         >
           {hook}
@@ -155,9 +188,8 @@ const HookCard: React.FC<{ hook: string; accent: string }> = ({ hook, accent }) 
   );
 };
 
-const ProgressBar: React.FC<{ accent: string }> = ({ accent }) => {
+const ProgressBar: React.FC<{ accent: string; durationInFrames: number }> = ({ accent, durationInFrames }) => {
   const frame = useCurrentFrame();
-  const { durationInFrames } = useVideoConfig();
   const progress = frame / Math.max(1, durationInFrames - 1);
   return (
     <div
@@ -221,59 +253,114 @@ function VideoLayer({
   videoSrc,
   cropMode,
   cropTrack,
-}: Pick<ClipProps, "videoSrc" | "cropMode" | "cropTrack">) {
+  cropFocus,
+  splitScreen,
+  muted,
+  playbackRate,
+}: Pick<ClipProps, "videoSrc" | "cropMode" | "cropTrack" | "cropFocus" | "splitScreen"> & {
+  muted?: boolean;
+  playbackRate?: number;
+}) {
   if (!videoSrc) return null;
-  if (cropMode === "blur") return <BlurFitVideo videoSrc={videoSrc} />;
-  // Face pan needs a usable track; otherwise fall back to a center crop.
-  if (cropMode === "face" && cropTrack && cropTrack.track.length >= 2) {
-    return <FaceAwareVideo videoSrc={videoSrc} crop={cropTrack} />;
+  if (splitScreen) {
+    return <SplitScreenLayout layout={splitScreen} renderSource={(style, pane) => (
+      <OffthreadVideo src={videoSrc} style={style} muted={muted || pane === "facecam"} playbackRate={playbackRate} />
+    )} />;
+  }
+  if (cropMode === "blur") return <BlurFitVideo videoSrc={videoSrc} muted={muted} />;
+  // Fit the whole scene when face detection couldn't pick a reliable subject.
+  if (cropMode === "face") {
+    return cropTrack && cropTrack.track.length >= 2
+      ? <FaceAwareVideo videoSrc={videoSrc} crop={cropTrack} muted={muted} />
+      : <BlurFitVideo videoSrc={videoSrc} muted={muted} />;
   }
   return (
     <OffthreadVideo
       src={videoSrc}
-      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+      muted={muted}
+      style={{
+        width: "100%", height: "100%", objectFit: "cover",
+        objectPosition: cropMode === "manual" ? `${cropFocus * 100}% center` : undefined,
+      }}
     />
   );
 }
 
 export const ClipVideo: React.FC<ClipProps> = ({
   videoSrc,
+  durationSec,
   hook,
+  narration,
+  splitScreen,
   words,
   accent,
+  captionColor,
+  captionFont,
+  titleColor,
+  titleBackground,
+  titleSize,
+  titlePosition,
+  titleFont,
   showProgressBar,
   template,
   captionSize,
   cropTrack,
   cropMode,
+  cropFocus,
   watermark,
   watermarkPosition,
   watermarkSize,
   watermarkOpacity,
 }) => {
+  useClipFonts(captionFont, titleFont);
+  const video = { videoSrc, cropMode, cropTrack, cropFocus, splitScreen };
+  const playbackFrames = clipFrames(durationSec);
+  const slowIntro = Boolean(narration && splitScreen);
   return (
-    <AbsoluteFill style={{ background: "#000", fontFamily }}>
-      <VideoLayer videoSrc={videoSrc} cropMode={cropMode} cropTrack={cropTrack} />
+    <AbsoluteFill style={{ background: "#000", fontFamily: clipFontFamily("inter"), fontSynthesis: "none" }}>
+      {narration && (
+        <Sequence durationInFrames={narration.frames}>
+          <Freeze frame={0} active={!slowIntro}>
+            <AbsoluteFill style={{ filter: slowIntro ? "brightness(0.78)" : "grayscale(1) brightness(0.65)" }}>
+              <VideoLayer {...video} muted playbackRate={slowIntro ? splitIntroPlaybackRate(durationSec, narration.frames) : undefined} />
+            </AbsoluteFill>
+          </Freeze>
+          <Audio src={staticFile(narration.audioSrc)} />
+          <div style={{ position: "absolute", left: 85, right: 85, bottom: 420, textAlign: "center",
+            fontFamily: clipFontFamily(captionFont), fontWeight: 800, fontSize: CAPTION_FONT_SIZE[captionSize],
+            color: captionColor, textWrap: "balance", overflowWrap: "anywhere" }}>
+            <span style={{ background: "#000c", borderRadius: 12, padding: "5px 12px", boxDecorationBreak: "clone" }}>
+              {narration.text}
+            </span>
+          </div>
+        </Sequence>
+      )}
+      <Sequence from={narration?.frames ?? 0} durationInFrames={playbackFrames}>
+        <VideoLayer {...video} />
 
-      {/* Soft gradients so text stays readable on any footage */}
-      <AbsoluteFill
-        style={{
-          background:
-            "linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 58%, rgba(0,0,0,0.55) 100%)",
-        }}
-      />
-
-      {hook && <HookCard hook={hook} accent={accent} />}
-      <Captions words={words} accent={accent} template={template} size={captionSize} />
-      {showProgressBar && <ProgressBar accent={accent} />}
-      {watermark ? (
-        <Watermark
-          text={watermark}
-          position={watermarkPosition}
-          size={watermarkSize}
-          opacity={watermarkOpacity}
+        {/* Soft gradients so text stays readable on any footage */}
+        <AbsoluteFill
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 58%, rgba(0,0,0,0.55) 100%)",
+          }}
         />
-      ) : null}
+
+        {hook && <HookCard hook={hook} titleColor={titleColor} titleBackground={titleBackground} titleSize={titleSize}
+          titleFont={titleFont} titlePosition={titlePosition} />}
+        <AbsoluteFill style={{ fontFamily: clipFontFamily(captionFont) }}>
+          <Captions words={words} accent={accent} color={captionColor} template={template} size={captionSize} />
+        </AbsoluteFill>
+        {showProgressBar && <ProgressBar accent={accent} durationInFrames={playbackFrames} />}
+        {watermark ? (
+          <Watermark
+            text={watermark}
+            position={watermarkPosition}
+            size={watermarkSize}
+            opacity={watermarkOpacity}
+          />
+        ) : null}
+      </Sequence>
     </AbsoluteFill>
   );
 };
