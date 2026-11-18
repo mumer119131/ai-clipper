@@ -707,6 +707,7 @@ export function PipelineView({
           mode={editClip.vertical ? "export" : "review"}
           clipTitle={editClip.title}
           clipId={editClip.id}
+          clipDuration={editClip.end - editClip.start}
           initial={editClip.renderStyle}
           projectStyle={data.video.renderStyle}
           sourcePreview={editClip.hasRawFile ? `/api/clips/${editClip.id}/raw` : undefined}

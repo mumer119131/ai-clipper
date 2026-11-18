@@ -1,7 +1,7 @@
 import React from "react";
 import { Composition } from "remotion";
 import { ClipVideo } from "./ClipVideo";
-import { FPS, OUT_HEIGHT, OUT_WIDTH, clipFrames, defaultClipProps } from "./props";
+import { FPS, OUT_HEIGHT, OUT_WIDTH, clipFrames, defaultClipProps, openingFrames } from "./props";
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -14,7 +14,7 @@ export const RemotionRoot: React.FC = () => {
       durationInFrames={FPS * 10}
       defaultProps={defaultClipProps}
       calculateMetadata={({ props }) => ({
-        durationInFrames: clipFrames(props.durationSec) + (props.narration?.frames ?? 0),
+        durationInFrames: clipFrames(props.durationSec) + openingFrames(props),
       })}
     />
   );

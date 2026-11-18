@@ -18,14 +18,17 @@ import {
   TITLE_FONT_SIZE,
   TITLE_PLACEMENT,
   TITLE_POSITIONS,
+  OPENING_MODES,
   type CaptionSize,
   type CaptionTemplate,
   type CropMode,
   type RenderStyle,
+  type OpeningMode,
   type WatermarkPosition,
 } from "@/lib/generation-settings";
 import { sliderValues } from "@/lib/slider-values";
 import { CLIP_FONTS, type ClipFont } from "@/lib/clip-fonts";
+import { coldOpenWindow } from "@/lib/opening";
 import { cn } from "@/lib/utils";
 
 const TEMPLATES: { id: CaptionTemplate; name: string; description: string }[] = [
@@ -42,6 +45,12 @@ const SIZES: { id: CaptionSize; label: string }[] = [
   { id: "md", label: "M" },
   { id: "lg", label: "L" },
 ];
+
+const OPENINGS: Record<OpeningMode, { label: string; description: string }> = {
+  direct: { label: "Start on the action", description: "Play from the clip’s current start with its original sound." },
+  "cold-open": { label: "Cold open", description: "Show a short moment from later in the clip, then return to the beginning." },
+  narration: { label: "Narration", description: "Play a spoken hook with subtitles before the clip. Split-screen footage plays in grayscale and slow motion." },
+};
 
 const CROP_STYLES: { id: CropMode; name: string; desc: string }[] = [
   { id: "face", name: "Face", desc: "Track facial movement" },
@@ -162,30 +171,53 @@ export function RenderStyleControls({
   musicTracks,
   splitEditor,
   splitEnabled,
+  clipDuration,
+  openingPreview,
 }: {
   value: RenderStyle;
   onChange: (patch: Partial<RenderStyle>) => void;
   musicTracks: string[];
   splitEditor?: ReactNode;
   splitEnabled?: boolean;
+  clipDuration?: number;
+  openingPreview?: ReactNode;
 }) {
   const titleToggleId = useId();
-  const narrationId = useId();
-  const narrationHelpId = useId();
+  const openingHelpId = useId();
   const titlePlacement = TITLE_PLACEMENT[value.titlePosition];
+  const cold = clipDuration && value.opening === "cold-open" ? coldOpenWindow(clipDuration, value.coldOpenStart) : null;
   return (
     <div className="flex flex-col gap-6">
       <fieldset className="rounded-xl border border-border p-4">
         <legend className="px-1 text-sm font-medium">Edit options</legend>
-        <div className="flex items-start justify-between gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor={narrationId}>Narration</Label>
-            <p id={narrationHelpId} className="text-xs text-muted-foreground">
-              Read the hook aloud with subtitles before playback. Split-screen uses a grayscale, slow-motion preview.
-            </p>
+        <div className="grid gap-3">
+          <Label>Opening</Label>
+          <div role="group" aria-label="Opening" aria-describedby={openingHelpId} className="grid gap-2 sm:grid-cols-3">
+            {OPENING_MODES.map((opening) => (
+              <button type="button" key={opening} aria-pressed={value.opening === opening}
+                onClick={() => onChange({ opening })}
+                className={cn("min-h-11 rounded-lg border px-2 text-sm font-medium",
+                  value.opening === opening ? "border-primary bg-primary/10" : "border-border hover:bg-muted")}>
+                {OPENINGS[opening].label}
+              </button>
+            ))}
           </div>
-          <Switch id={narrationId} aria-describedby={narrationHelpId}
-            checked={value.narration} onCheckedChange={(narration) => onChange({ narration })} />
+          <p id={openingHelpId} className="text-xs text-muted-foreground">{OPENINGS[value.opening].description}</p>
+          {cold && cold.lastStart > 0 && (
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label>Teaser starts at</Label>
+                <span className="text-sm tabular-nums">{cold.start.toFixed(1)}s into the clip</span>
+              </div>
+              <Slider min={0} max={cold.lastStart} step={0.1} value={[cold.start]}
+                aria-label="Cold open start in seconds" onValueChange={(positions) => onChange({ coldOpenStart: sliderValues(positions)[0] })} />
+              {value.coldOpenStart !== null && (
+                <button type="button" className="min-h-11 justify-self-start text-xs text-muted-foreground underline"
+                  onClick={() => onChange({ coldOpenStart: null })}>Reset teaser start</button>
+              )}
+            </div>
+          )}
+          {openingPreview}
         </div>
         {splitEditor}
       </fieldset>

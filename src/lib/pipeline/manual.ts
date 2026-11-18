@@ -168,7 +168,7 @@ export function buildClipFinderPrompt(
       minLength: settings.minLength,
       maxLength: settings.maxLength,
       clipCount: settings.clipCount,
-      narration: settings.narration,
+      narration: settings.opening === "narration",
     },
     Number.POSITIVE_INFINITY,
   )[0];

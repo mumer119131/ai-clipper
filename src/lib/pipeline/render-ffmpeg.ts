@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
-import { FPS, OUT_HEIGHT, OUT_WIDTH, clipFrames, splitIntroPlaybackRate, type ClipProps, type CropTrack } from "../../../remotion/props";
+import { FPS, OUT_HEIGHT, OUT_WIDTH, clipFrames, openingFrames, splitIntroPlaybackRate, type ClipProps, type CropTrack } from "../../../remotion/props";
 import { CLIP_FONTS } from "../clip-fonts";
 import { FACECAM_SHARE, gameplayRegion, type CropRegion } from "../split-screen";
 import { renderSubtitles } from "./render-subtitles";
@@ -43,14 +43,15 @@ function splitPanel(region: CropRegion, height: number, fill: boolean) {
   return `${crop},${scale},setsar=1,${size}`;
 }
 
-function videoFilters({ cropMode, cropTrack, cropFocus, splitScreen }: Pick<ClipProps, "cropMode" | "cropTrack" | "cropFocus" | "splitScreen">) {
-  const timeline = `[0:v:0]fps=${FPS},scale='if(gt(sar,0),max(2,trunc(iw*sar/2)*2),iw)':ih,setsar=1,setpts=PTS-STARTPTS`;
+function videoFilters({ cropMode, cropTrack, cropFocus, splitScreen }: Pick<ClipProps, "cropMode" | "cropTrack" | "cropFocus" | "splitScreen">, input = 0) {
+  const timeline = `[${input}:v:0]fps=${FPS},scale='if(gt(sar,0),max(2,trunc(iw*sar/2)*2),iw)':ih,setsar=1,setpts=PTS-STARTPTS`;
+  const label = (name: string) => `[${name}${input}]`;
   if (splitScreen) {
     const facecamHeight = OUT_HEIGHT * FACECAM_SHARE;
-    const order = splitScreen.gameplayOnTop ? "[gameplay][facecam]" : "[facecam][gameplay]";
-    return `${timeline},split[camera][game];` +
-      `[camera]${splitPanel(splitScreen.facecam, facecamHeight, true)}[facecam];` +
-      `[game]${splitPanel(gameplayRegion(splitScreen), OUT_HEIGHT - facecamHeight, splitScreen.fillGameplay)}[gameplay];` +
+    const order = (splitScreen.gameplayOnTop ? ["gameplay", "facecam"] : ["facecam", "gameplay"]).map(label).join("");
+    return `${timeline},split${label("camera")}${label("game")};` +
+      `${label("camera")}${splitPanel(splitScreen.facecam, facecamHeight, true)}${label("facecam")};` +
+      `${label("game")}${splitPanel(gameplayRegion(splitScreen), OUT_HEIGHT - facecamHeight, splitScreen.fillGameplay)}${label("gameplay")};` +
       `${order}vstack`;
   }
   const ratio = OUT_WIDTH / OUT_HEIGHT;
@@ -59,11 +60,11 @@ function videoFilters({ cropMode, cropTrack, cropFocus, splitScreen }: Pick<Clip
   const points = cropMode === "face" ? cropTrack?.track : null;
   if (cropMode === "blur" || (cropMode === "face" && (!points || points.length < 2))) {
     // Blur a quarter-size background before scaling it up to avoid blurring 2M pixels per frame.
-    return `${timeline},split[background][foreground];` +
-      `[background]crop='${cropWidth}':'${cropHeight}',scale=270:480:flags=fast_bilinear,` +
-      `gblur=sigma=9,eq=brightness=-0.18,scale=${OUT_WIDTH}:${OUT_HEIGHT}:flags=bilinear[blur];` +
-      `[foreground]scale=${OUT_WIDTH}:${OUT_HEIGHT}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bilinear[fit];` +
-      "[blur][fit]overlay=(W-w)/2:(H-h)/2";
+    return `${timeline},split${label("background")}${label("foreground")};` +
+      `${label("background")}crop='${cropWidth}':'${cropHeight}',scale=270:480:flags=fast_bilinear,` +
+      `gblur=sigma=9,eq=brightness=-0.18,scale=${OUT_WIDTH}:${OUT_HEIGHT}:flags=bilinear${label("blur")};` +
+      `${label("foreground")}scale=${OUT_WIDTH}:${OUT_HEIGHT}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bilinear${label("fit")};` +
+      `${label("blur")}${label("fit")}overlay=(W-w)/2:(H-h)/2`;
   }
   const x = points && points.length >= 2
     ? `max(0,min(iw-ow,iw*(${faceFocus(points)})-ow/2))`
@@ -92,6 +93,8 @@ export async function renderWithFfmpeg(
   outPath: string,
   threads: number,
   onProgress?: (progress: number) => void,
+  previewSeconds?: number,
+  signal?: AbortSignal,
 ) {
   const workingDir = await mkdtemp(path.join(tmpdir(), "ai-clipper-render-"));
   try {
@@ -104,13 +107,20 @@ export async function renderWithFfmpeg(
         return copyFile(path.join(process.cwd(), "public", "fonts", file), path.join(fonts, file));
       }),
     ]);
-    const introSeconds = (props.narration?.frames ?? 0) / FPS;
-    const duration = clipFrames(props.durationSec) / FPS + introSeconds;
-    const introAudio = props.narration
+    const introSeconds = openingFrames(props) / FPS;
+    const duration = Math.min(clipFrames(props.durationSec) / FPS + introSeconds, previewSeconds ?? Infinity);
+    const openingPath = props.narration?.audioSrc ?? props.coldOpen?.videoSrc;
+    const introAudio = openingPath
       ? `[1:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=${introSeconds},asetpts=PTS-STARTPTS[intro];` +
         "[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[body];[intro][body]concat=n=2:v=0:a=1[audio]"
       : "";
-    const filters = `${videoFilters(props)}${narrationVideo(props)},setsar=1,ass=overlays.ass:fontsdir=fonts[out]` +
+    const main = videoFilters(props);
+    const picture = props.coldOpen
+      ? `${main}[main];${videoFilters({ ...props, cropTrack: props.coldOpen.cropTrack }, 1)},` +
+        `trim=end_frame=${props.coldOpen.frames}[cold];[cold][main]concat=n=2:v=1:a=0,fps=${FPS}`
+      : `${main}${narrationVideo(props)}`;
+    const resize = previewSeconds ? ",scale=540:960" : "";
+    const filters = `${picture},setsar=1,ass=overlays.ass:fontsdir=fonts${resize}[out]` +
       (introAudio ? `;${introAudio}` : "");
     let lastProgress = -1;
     // Resolve paths before entering the temp directory used by the ASS filter.
@@ -118,13 +128,13 @@ export async function renderWithFfmpeg(
       "-y", "-hide_banner", "-loglevel", "error", "-xerror", "-nostats", "-progress", "pipe:1",
       "-filter_complex_threads", String(threads), "-threads", String(threads),
       "-i", path.resolve(rawPath),
-      ...(props.narration ? ["-i", path.resolve(props.narration.audioSrc)] : []),
-      "-filter_complex", filters, "-map", "[out]", "-map", props.narration ? "[audio]" : "0:a:0?",
+      ...(openingPath ? ["-i", path.resolve(openingPath)] : []),
+      "-filter_complex", filters, "-map", "[out]", "-map", openingPath ? "[audio]" : "0:a:0?",
       "-t", String(duration),
       "-c:v", "libx264", "-preset", process.env.RENDER_X264_PRESET || "veryfast",
       "-crf", "21", "-threads:v", String(threads), "-pix_fmt", "yuv420p",
       "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", path.resolve(outPath),
-    ], { cwd: workingDir, timeout: 12 * 60_000, maxBuffer: 1024 * 1024, windowsHide: true });
+    ], { cwd: workingDir, signal, timeout: previewSeconds ? 60_000 : 12 * 60_000, maxBuffer: 1024 * 1024, windowsHide: true });
     const lines = command.child.stdout && createInterface({ input: command.child.stdout });
     lines?.on("line", (line) => {
       if (!line.startsWith("out_time_us=")) return;

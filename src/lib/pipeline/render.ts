@@ -1,18 +1,22 @@
 import { availableParallelism } from "node:os";
 import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import path from "path";
 import { copyFile, mkdir, rm } from "fs/promises";
 import { bundle } from "@remotion/bundler";
-import { ensureBrowser, renderMedia, selectComposition } from "@remotion/renderer";
+import { ensureBrowser, makeCancelSignal, renderMedia, selectComposition } from "@remotion/renderer";
 import type { X264Preset } from "@remotion/renderer";
 import { STORAGE_DIR } from "./download";
-import { autoRenderConcurrency } from "@/lib/generation-settings";
+import { autoRenderConcurrency, type RenderStyle } from "@/lib/generation-settings";
+import { coldOpenWindow } from "@/lib/opening";
 import type { Word } from "./types";
 import { FPS, type ClipProps } from "../../../remotion/props";
 import { canRenderWithFfmpeg, renderWithFfmpeg } from "./render-ffmpeg";
 import { synthesizeNarration } from "./narration";
 
 let bundled: Promise<string> | null = null;
+const exec = promisify(execFile);
 
 // --- CPU/heat controls -------------------------------------------------------
 // Remotion renders every frame through headless Chrome and encodes with x264;
@@ -101,10 +105,11 @@ export function renderedFilePath(videoId: string, clipId: string): string {
 
 type RenderOptions = {
   rawPath: string;
-  videoSrc: string;
+  videoSrc?: string;
   durationSec: number;
   hook: string | null;
   narrationText?: string;
+  coldOpen?: { start: number; length: number; rawPath?: string; cropTrack?: ClipProps["cropTrack"] };
   splitScreen?: ClipProps["splitScreen"];
   words: Word[];
   template: ClipProps["template"];
@@ -126,13 +131,56 @@ type RenderOptions = {
   watermarkOpacity: number;
   /** Parallel frame workers; 0/undefined = machine-based auto (unless env set). */
   concurrency?: number;
+  previewSeconds?: number;
+  signal?: AbortSignal;
   outPath: string;
   onProgress?: (progress: number) => void;
 };
 
+export function renderStyleOptions(style: RenderStyle, clip: { title: string; hook: string | null; start: number; end: number }) {
+  const { opening, showTitle, captionHighlight, coldOpenStart } = style;
+  const hook = clip.hook?.trim() || clip.title;
+  return {
+    ...style,
+    accent: captionHighlight,
+    hook: showTitle ? (opening === "narration" ? clip.title : hook) : null,
+    narrationText: opening === "narration" ? hook : undefined,
+    coldOpen: opening === "cold-open" ? coldOpenWindow(clip.end - clip.start, coldOpenStart) : undefined,
+  };
+}
+
+export async function extractRenderSegment(source: string, outPath: string, start: number, length: number, signal?: AbortSignal) {
+  await exec("ffmpeg", [
+    "-v", "error", "-ss", String(start), "-i", source, "-t", String(length),
+    "-map", "0:v:0", "-map", "0:a:0", "-c:v", "libx264", "-preset", "ultrafast", "-threads:v", "2",
+    "-c:a", "aac", outPath,
+  ], { signal, timeout: 30_000, windowsHide: true });
+}
+
 /** Returns the intro length so downstream audio effects stay on the original timeline. */
 export async function renderClip(opts: RenderOptions): Promise<number> {
   await mkdir(path.dirname(opts.outPath), { recursive: true });
+  if (opts.coldOpen) {
+    const { start, length, rawPath } = opts.coldOpen;
+    const videoSrc = rawPath ?? path.join(path.dirname(opts.outPath), `cold-open-${randomUUID()}.mp4`);
+    try {
+      if (!rawPath) {
+        await extractRenderSegment(opts.rawPath, videoSrc, start, length, opts.signal);
+      }
+      const frames = Math.max(1, Math.round(length * FPS));
+      const words = opts.words.filter((word) => word.end > start && word.start < start + length)
+        .map((word) => ({ ...word, start: Math.max(0, word.start - start), end: Math.min(length, word.end - start) }));
+      const track = opts.cropTrack;
+      const cropTrack = opts.coldOpen.cropTrack === undefined
+        ? (track && { ...track, track: track.track.map((point) => ({ ...point, t: point.t - start })) })
+        : opts.coldOpen.cropTrack;
+      const coldOpen = { videoSrc, frames, words, cropTrack };
+      await renderClipMedia(opts, { coldOpen });
+      return frames / FPS;
+    } finally {
+      if (!rawPath) await rm(videoSrc, { force: true });
+    }
+  }
   if (!opts.narrationText?.trim()) {
     await renderClipMedia(opts);
     return 0;
@@ -141,16 +189,16 @@ export async function renderClip(opts: RenderOptions): Promise<number> {
   const audioSrc = path.join(path.dirname(opts.outPath), `narration-${randomUUID()}.wav`);
   try {
     const intro = await synthesizeNarration(opts.narrationText, audioSrc);
-    await renderClipMedia(opts, { ...intro, audioSrc });
+    await renderClipMedia(opts, { narration: { ...intro, audioSrc } });
     return intro.frames / FPS;
   } finally {
     await rm(audioSrc, { force: true });
   }
 }
 
-async function renderClipMedia(opts: RenderOptions, narration?: ClipProps["narration"]): Promise<void> {
+async function renderClipMedia(opts: RenderOptions, opening: Pick<ClipProps, "narration" | "coldOpen"> = {}): Promise<void> {
   const {
-    videoSrc,
+    videoSrc = "",
     durationSec,
     hook,
     words,
@@ -189,7 +237,7 @@ async function renderClipMedia(opts: RenderOptions, narration?: ClipProps["narra
     titleSize,
     titlePosition,
     titleFont,
-    ...(narration && { narration }),
+    ...opening,
     splitScreen: opts.splitScreen,
     showProgressBar: true,
     template,
@@ -202,14 +250,17 @@ async function renderClipMedia(opts: RenderOptions, narration?: ClipProps["narra
     watermarkSize,
     watermarkOpacity,
   };
-  if (RENDER_HW_ACCEL !== "required" && await canRenderWithFfmpeg(template)) {
-    const threads = concurrencySource === "auto" ? Math.min(CPU_THREADS, 4) : concurrency;
+  opts.signal?.throwIfAborted();
+  if ((opts.previewSeconds || RENDER_HW_ACCEL !== "required") && await canRenderWithFfmpeg(template)) {
+    const threads = opts.previewSeconds ? Math.min(2, concurrency)
+      : concurrencySource === "auto" ? Math.min(CPU_THREADS, 4) : concurrency;
     const started = Date.now();
     try {
-      await renderWithFfmpeg(inputProps, opts.rawPath, outPath, threads, onProgress);
+      await renderWithFfmpeg(inputProps, opts.rawPath, outPath, threads, onProgress, opts.previewSeconds, opts.signal);
       console.info(`[render] FFmpeg finished ${durationSec.toFixed(1)}s of video in ${((Date.now() - started) / 1000).toFixed(1)}s (${threads} threads)`);
       return;
     } catch (error) {
+      opts.signal?.throwIfAborted();
       const detail = (error as { stderr?: string }).stderr?.trim().split("\n").slice(-5).join("\n");
       console.warn("[render] FFmpeg render failed. Retrying with Remotion.", detail || (error as Error).name);
       await rm(outPath, { force: true });
@@ -221,14 +272,23 @@ async function renderClipMedia(opts: RenderOptions, narration?: ClipProps["narra
   await ensureBrowser();
   const serveUrl = await getServeUrl();
   const chromiumOptions = RENDER_GL ? { gl: RENDER_GL } : undefined;
-  const introAsset = narration ? path.basename(narration.audioSrc) : null;
-  const introPublicPath = introAsset ? path.join(serveUrl, "public", introAsset) : null;
+  const assets: string[] = [];
+  async function stageAsset(file: string) {
+    const name = `clip-${randomUUID()}${path.extname(file)}`;
+    const destination = path.join(serveUrl, "public", name);
+    assets.push(destination);
+    await copyFile(file, destination);
+    return name;
+  }
+  const { cancelSignal, cancel } = makeCancelSignal();
+  opts.signal?.addEventListener("abort", cancel, { once: true });
   try {
-    if (narration && introAsset && introPublicPath) {
-      await copyFile(narration.audioSrc, introPublicPath);
-      inputProps.narration = { ...narration, audioSrc: introAsset };
-    }
+    if (!videoSrc) inputProps.videoSrc = await stageAsset(opts.rawPath);
+    if (opening.narration) inputProps.narration = { ...opening.narration, audioSrc: await stageAsset(opening.narration.audioSrc) };
+    if (opening.coldOpen) inputProps.coldOpen = { ...opening.coldOpen, videoSrc: await stageAsset(opening.coldOpen.videoSrc) };
+    opts.signal?.throwIfAborted();
     const composition = await selectComposition({ serveUrl, id: "Clip", inputProps, chromiumOptions });
+    opts.signal?.throwIfAborted();
 
     let lastReported = -1;
     await renderMedia({
@@ -237,9 +297,14 @@ async function renderClipMedia(opts: RenderOptions, narration?: ClipProps["narra
       codec: "h264",
       outputLocation: outPath,
       inputProps,
-      concurrency,
+      concurrency: opts.previewSeconds ? Math.min(2, concurrency) : concurrency,
+      ...(opts.previewSeconds && {
+        scale: 0.5,
+        frameRange: [0, Math.min(composition.durationInFrames, Math.round(opts.previewSeconds * FPS)) - 1],
+      }),
+      cancelSignal,
       x264Preset: RENDER_X264_PRESET,
-      hardwareAcceleration: RENDER_HW_ACCEL,
+      hardwareAcceleration: opts.previewSeconds ? "disable" : RENDER_HW_ACCEL,
       chromiumOptions,
       onProgress: ({ progress }) => {
         const pct = Math.floor(progress * 20) / 20; // report in 5% steps
@@ -250,6 +315,7 @@ async function renderClipMedia(opts: RenderOptions, narration?: ClipProps["narra
       },
     });
   } finally {
-    if (introPublicPath) await rm(introPublicPath, { force: true });
+    opts.signal?.removeEventListener("abort", cancel);
+    await Promise.all(assets.map((file) => rm(file, { force: true })));
   }
 }

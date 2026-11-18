@@ -15,11 +15,13 @@ import {
 import type { RenderStyle } from "@/lib/generation-settings";
 import { RenderStyleControls } from "@/app/render-style-controls";
 import { SplitScreenEditor } from "./split-screen-editor";
+import { OpeningPreview } from "./opening-preview";
 
 export function ClipEditDialog({
   mode,
   clipTitle,
   clipId,
+  clipDuration,
   initial,
   projectStyle,
   sourcePreview,
@@ -33,6 +35,7 @@ export function ClipEditDialog({
   mode: "export" | "review" | "project";
   clipTitle: string;
   clipId?: string;
+  clipDuration?: number;
   initial: RenderStyle;
   projectStyle?: RenderStyle;
   sourcePreview?: string;
@@ -101,6 +104,9 @@ export function ClipEditDialog({
               setStyle((s) => ({ ...s, ...patch }));
             }}
             musicTracks={musicTracks}
+            clipDuration={clipDuration}
+            openingPreview={clipId && <OpeningPreview key={JSON.stringify(style)} clipId={clipId} style={style}
+              disabled={saving || (splitEnabled && !style.splitScreen)} />}
             splitEnabled={splitEnabled}
             splitEditor={clipId && <SplitScreenEditor
               clipId={clipId} enabled={splitEnabled} value={style.splitScreen}

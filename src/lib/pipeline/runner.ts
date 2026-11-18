@@ -10,7 +10,7 @@ import { IncompleteClipMedia, verifyClipMedia } from "./clip-media";
 import { clipDownloadProgress } from "./download-progress";
 import { clipWords } from "./captions";
 import { mixMusicInPlace, resolveMusicTrack } from "./music";
-import { renderClip, renderedFilePath } from "./render";
+import { renderClip, renderedFilePath, renderStyleOptions } from "./render";
 import { detectFaceTrack } from "./faces";
 import { detectClipEffects, listEffects, mixEffectsInPlace, type EffectPlacement } from "./effects";
 import { effectiveClipSettings, parseSettings } from "@/lib/generation-settings";
@@ -127,7 +127,7 @@ async function runAnalysis(job: Job, video: Video): Promise<void> {
     minLength: settings.minLength,
     maxLength: settings.maxLength,
     clipCount: settings.clipCount,
-    narration: settings.narration,
+    narration: settings.opening === "narration",
     allowEmpty: Boolean(autopilot),
     onProgress: (done, total) => update(jobId, { progress: done / total }),
   });
@@ -273,33 +273,15 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
 
     let progressWrite = Promise.resolve();
     try {
-      if (cs.narration) await update(jobId, {}, `Preparing narration for "${clip.title}"`);
+      if (cs.opening === "narration") await update(jobId, {}, `Preparing narration for "${clip.title}"`);
       const introDuration = await renderClip({
         rawPath: clip.rawPath,
         videoSrc: `${RENDER_BASE}/api/clips/${clip.id}/raw`,
         durationSec: clip.end - clip.start,
-        hook: cs.showTitle ? (cs.narration ? clip.title : clip.hook?.trim() || clip.title) : null,
-        narrationText: cs.narration ? clip.hook?.trim() || clip.title : undefined,
-        splitScreen: cs.splitScreen,
+        ...renderStyleOptions(cs, clip),
         words,
-        template: cs.template,
-        captionSize: cs.captionSize,
-        captionColor: cs.captionColor,
-        captionFont: cs.captionFont,
-        accent: cs.captionHighlight,
-        titleColor: cs.titleColor,
-        titleBackground: cs.titleBackground,
-        titleSize: cs.titleSize,
-        titlePosition: cs.titlePosition,
-        titleFont: cs.titleFont,
         cropTrack,
-        cropMode: cs.cropMode,
-        cropFocus: cs.cropFocus,
         concurrency: settings.renderConcurrency,
-        watermark: cs.watermark,
-        watermarkPosition: cs.watermarkPosition,
-        watermarkSize: cs.watermarkSize,
-        watermarkOpacity: cs.watermarkOpacity,
         outPath: pendingPath,
         onProgress: (p) => {
           clipDownloadProgress.set(clip.id, {

@@ -25,13 +25,13 @@ const SCRIPT = path.join(process.cwd(), "scripts", "detect_faces.py");
  * track. Returns null if the Python env is missing or detection fails — the
  * caller falls back to fitting the full frame.
  */
-export async function detectFaceTrack(clipPath: string): Promise<CropTrack | null> {
+export async function detectFaceTrack(clipPath: string, signal?: AbortSignal): Promise<CropTrack | null> {
   const python = existsSync(VENV_PYTHON) ? VENV_PYTHON : "python3";
   if (!existsSync(SCRIPT)) return null;
 
   try {
     const { stdout } = await exec(python, [SCRIPT, clipPath], {
-      timeout: 5 * 60_000,
+      signal, timeout: 5 * 60_000,
       maxBuffer: 8 * 1024 * 1024,
     });
     const result = JSON.parse(stdout) as CropTrack;

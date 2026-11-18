@@ -12,7 +12,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { Captions } from "./Captions";
-import { clipFrames, splitIntroPlaybackRate, type ClipProps, type CropTrack, type WatermarkPosition } from "./props";
+import { clipFrames, openingFrames, splitIntroPlaybackRate, type ClipProps, type CropTrack, type WatermarkPosition } from "./props";
 import { TITLE_FONT_SIZE, TITLE_PLACEMENT } from "../src/lib/generation-settings";
 import { CLIP_FONTS, type ClipFont } from "../src/lib/clip-fonts";
 import { CAPTION_FONT_SIZE } from "./caption-pages";
@@ -291,6 +291,7 @@ export const ClipVideo: React.FC<ClipProps> = ({
   durationSec,
   hook,
   narration,
+  coldOpen,
   splitScreen,
   words,
   accent,
@@ -313,7 +314,8 @@ export const ClipVideo: React.FC<ClipProps> = ({
   watermarkOpacity,
 }) => {
   useClipFonts(captionFont, titleFont);
-  const video = { videoSrc, cropMode, cropTrack, cropFocus, splitScreen };
+  const source = videoSrc && !/^(?:https?:|\/)/i.test(videoSrc) ? staticFile(videoSrc) : videoSrc;
+  const video = { videoSrc: source, cropMode, cropTrack, cropFocus, splitScreen };
   const playbackFrames = clipFrames(durationSec);
   const slowIntro = Boolean(narration && splitScreen);
   return (
@@ -335,7 +337,15 @@ export const ClipVideo: React.FC<ClipProps> = ({
           </div>
         </Sequence>
       )}
-      <Sequence from={narration?.frames ?? 0} durationInFrames={playbackFrames}>
+      {coldOpen && (
+        <Sequence durationInFrames={coldOpen.frames}>
+          <VideoLayer {...video} videoSrc={staticFile(coldOpen.videoSrc)} cropTrack={coldOpen.cropTrack} />
+          <AbsoluteFill style={{ fontFamily: clipFontFamily(captionFont) }}>
+            <Captions words={coldOpen.words} accent={accent} color={captionColor} template={template} size={captionSize} />
+          </AbsoluteFill>
+        </Sequence>
+      )}
+      <Sequence from={openingFrames({ narration, coldOpen })} durationInFrames={playbackFrames}>
         <VideoLayer {...video} />
 
         {/* Soft gradients so text stays readable on any footage */}

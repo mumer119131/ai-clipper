@@ -32,6 +32,7 @@ export type ClipProps = {
   titlePosition?: TitlePosition;
   titleFont: ClipFont;
   narration?: { text: string; frames: number; audioSrc: string };
+  coldOpen?: { videoSrc: string; frames: number; words: CaptionWord[]; cropTrack: CropTrack | null };
   splitScreen?: SplitScreen | null;
   showProgressBar: boolean;
   template: CaptionTemplate;
@@ -54,6 +55,8 @@ export const FPS = 30;
 export const OUT_WIDTH = 1080;
 export const OUT_HEIGHT = 1920;
 export const clipFrames = (durationSec: number) => Math.max(FPS, Math.round(durationSec * FPS));
+export const openingFrames = ({ narration, coldOpen }: Pick<ClipProps, "narration" | "coldOpen">) =>
+  narration?.frames ?? coldOpen?.frames ?? 0;
 
 /** Quarter speed, slowed further only if an unusually long intro would outlast the source. */
 export function splitIntroPlaybackRate(durationSec: number, introFrames: number) {

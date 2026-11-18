@@ -12,6 +12,8 @@ export type CaptionSize = (typeof CAPTION_SIZES)[number];
 export const TITLE_FONT_SIZE = { sm: 44, md: 56, lg: 68 };
 
 export const TITLE_POSITIONS = ["top", "middle", "bottom"] as const;
+export const OPENING_MODES = ["direct", "cold-open", "narration"] as const;
+export type OpeningMode = (typeof OPENING_MODES)[number];
 export type TitlePosition = (typeof TITLE_POSITIONS)[number];
 export const TITLE_PLACEMENT = {
   top: { percent: 12, offset: 0, an: 8 },
@@ -56,7 +58,8 @@ export type GenerationSettings = {
   titleSize: CaptionSize;
   titlePosition: TitlePosition;
   titleFont: ClipFont;
-  narration: boolean;
+  opening: OpeningMode;
+  coldOpenStart: number | null;
   splitScreen: SplitScreen | null;
   /** How the wide source is fit into the vertical frame. */
   cropMode: CropMode;
@@ -92,7 +95,8 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
   titleSize: "md",
   titlePosition: "top",
   titleFont: "inter",
-  narration: false,
+  opening: "direct",
+  coldOpenStart: null,
   splitScreen: null,
   cropMode: "face",
   cropFocus: 0.5,
@@ -124,7 +128,7 @@ export function autoRenderConcurrency(threads: number): number {
 export function parseSettings(json: string | null | undefined, clipLimit = AUTOPILOT_CLIP_LIMIT): GenerationSettings {
   if (!json) return DEFAULT_SETTINGS;
   try {
-    const raw = JSON.parse(json) as Partial<GenerationSettings>;
+    const raw = JSON.parse(json) as Partial<GenerationSettings> & { narration?: boolean };
     const minLength = clamp(Number(raw.minLength) || DEFAULT_SETTINGS.minLength, LENGTH_BOUNDS.min, LENGTH_BOUNDS.max);
     const maxLength = clamp(Number(raw.maxLength) || DEFAULT_SETTINGS.maxLength, minLength, LENGTH_BOUNDS.max);
     const clipCount =
@@ -150,7 +154,10 @@ export function parseSettings(json: string | null | undefined, clipLimit = AUTOP
       titleSize: CAPTION_SIZES.includes(raw.titleSize as CaptionSize) ? raw.titleSize! : DEFAULT_SETTINGS.titleSize,
       titlePosition: TITLE_POSITIONS.includes(raw.titlePosition as TitlePosition) ? raw.titlePosition! : DEFAULT_SETTINGS.titlePosition,
       titleFont: parseClipFont(raw.titleFont),
-      narration: raw.narration === true,
+      opening: raw.opening && OPENING_MODES.includes(raw.opening) ? raw.opening
+        : raw.narration === true ? "narration" : "direct",
+      coldOpenStart: typeof raw.coldOpenStart === "number" && Number.isFinite(raw.coldOpenStart)
+        ? clamp(raw.coldOpenStart, 0, LENGTH_BOUNDS.max) : null,
       splitScreen: parseSplitScreen(raw.splitScreen),
       // cropMode superseded the old smartCrop boolean — migrate legacy values
       cropMode: CROP_MODES.includes(raw.cropMode as CropMode)
@@ -222,7 +229,8 @@ export type RenderStyle = Pick<
   | "titleSize"
   | "titlePosition"
   | "titleFont"
-  | "narration"
+  | "opening"
+  | "coldOpenStart"
   | "splitScreen"
   | "cropMode"
   | "cropFocus"
@@ -246,7 +254,8 @@ export function pickRenderStyle(s: GenerationSettings): RenderStyle {
     titleSize: s.titleSize,
     titlePosition: s.titlePosition,
     titleFont: s.titleFont,
-    narration: s.narration,
+    opening: s.opening,
+    coldOpenStart: s.coldOpenStart,
     splitScreen: s.splitScreen,
     cropMode: s.cropMode,
     cropFocus: s.cropFocus,
@@ -277,12 +286,15 @@ export function effectiveClipSettings(
   overrideJson: string | null | undefined,
 ): GenerationSettings {
   if (!overrideJson) return base;
-  let override: Partial<RenderStyle>;
+  let override: (Partial<RenderStyle> & { narration?: boolean }) | null;
   try {
     override = JSON.parse(overrideJson);
   } catch {
     return base;
   }
   // Re-run through parseSettings so the merged result is clamped/whitelisted.
-  return parseSettings(JSON.stringify({ ...base, ...override }));
+  if (!override) return base;
+  const opening = override.opening ?? (typeof override.narration === "boolean"
+    ? (override.narration ? "narration" : "direct") : base.opening);
+  return parseSettings(JSON.stringify({ ...base, ...override, opening }));
 }

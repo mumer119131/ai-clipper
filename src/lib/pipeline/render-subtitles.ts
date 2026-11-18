@@ -1,6 +1,6 @@
 import { CAPTION_FONT_SIZE, CAPTION_LEAD, CAPTION_TRAIL, paginateCaptions, WORD_TRAIL } from "../../../remotion/caption-pages";
 import type { ClipProps } from "../../../remotion/props";
-import { FPS, OUT_HEIGHT, OUT_WIDTH } from "../../../remotion/props";
+import { FPS, OUT_HEIGHT, OUT_WIDTH, openingFrames } from "../../../remotion/props";
 import { TITLE_FONT_SIZE, TITLE_PLACEMENT } from "../generation-settings";
 import { CLIP_FONTS } from "../clip-fonts";
 
@@ -25,7 +25,7 @@ function cue(start: number, end: number, style: string, value: string) {
 
 type SubtitleOptions = Pick<ClipProps, "words" | "template" | "captionSize" | "hook" | "watermark" |
   "watermarkPosition" | "watermarkSize" | "watermarkOpacity" | "durationSec" |
-  "accent" | "captionColor" | "captionFont" | "titleColor" | "titleBackground" | "titleSize" | "titleFont" | "titlePosition" | "narration">;
+  "accent" | "captionColor" | "captionFont" | "titleColor" | "titleBackground" | "titleSize" | "titleFont" | "titlePosition" | "narration" | "coldOpen">;
 
 export function renderSubtitles(opts: SubtitleOptions) {
   const { words, template, captionSize, hook, watermark, watermarkPosition, watermarkSize, watermarkOpacity, durationSec } = opts;
@@ -37,7 +37,7 @@ export function renderSubtitles(opts: SubtitleOptions) {
   const boxed = template === "boxed";
   const stroke = boxed ? 10 : template === "minimal" ? 1 : 3;
   const progressBar = "m 0 0 l 1080 0 1080 14 0 14";
-  const intro = (opts.narration?.frames ?? 0) / FPS;
+  const intro = openingFrames(opts) / FPS;
   const body = (start: number, end: number, style: string, value: string) =>
     cue(start + intro, end + intro, style, value);
   const cues = [
@@ -45,30 +45,34 @@ export function renderSubtitles(opts: SubtitleOptions) {
     body(0, durationSec, "Watermark", `{\\an7\\pos(0,1906)\\bord0\\shad0\\1c&H${accent}&\\fscx0\\t(\\fscx100)\\p1}${progressBar}`),
   ];
   if (opts.narration) cues.unshift(cue(0, intro, "Narration", text(opts.narration.text)));
-  let previousEnd = 0;
+  const tracks = [{ words, duration: durationSec, offset: intro }];
+  if (opts.coldOpen) tracks.push({ words: opts.coldOpen.words, duration: intro, offset: 0 });
+  for (const track of tracks) {
+    let previousEnd = 0;
 
-  for (const page of paginateCaptions(words)) {
-    // The older page stays visible during the short overlap between pages.
-    const start = Math.max(previousEnd, page.start - CAPTION_LEAD);
-    const end = Math.min(durationSec, page.end + CAPTION_TRAIL);
-    if (start >= end) continue;
-    previousEnd = end;
-    const boundaries = [start, end, ...page.words.flatMap((word) => [word.start, word.end + WORD_TRAIL])
-      .filter((time) => time > start && time < end)].sort((a, b) => a - b);
-    for (let i = 1; i < boundaries.length; i++) {
-      const time = boundaries[i - 1];
-      const line = page.words.map((word) => {
-        const active = time >= word.start && time < word.end + WORD_TRAIL;
-        const spoken = time >= word.end + WORD_TRAIL;
-        const color = template === "neon" ? active ? captionColor : accent
-          : active && template !== "pop" ? accent : captionColor;
-        const alpha = !active && !spoken && template !== "pop" ? "68" : "00";
-        const label = boxed || template === "minimal" ? word.word : word.word.toUpperCase();
-        const effect = active && template === "pop" ? `\\3c&H${accent}&\\bord8` : "";
-        return `{\\r\\1c&H${color}&\\1a&H${alpha}&${effect}}${text(label)}`;
-      }).join(" ");
-      const glow = template === "neon" ? "\\blur4" : "";
-      cues.push(body(time, boundaries[i], "Caption", `{\\an8\\pos(540,1306)${glow}}${line}`));
+    for (const page of paginateCaptions(track.words)) {
+      // The older page stays visible during the short overlap between pages.
+      const start = Math.max(previousEnd, page.start - CAPTION_LEAD);
+      const end = Math.min(track.duration, page.end + CAPTION_TRAIL);
+      if (start >= end) continue;
+      previousEnd = end;
+      const boundaries = [start, end, ...page.words.flatMap((word) => [word.start, word.end + WORD_TRAIL])
+        .filter((time) => time > start && time < end)].sort((a, b) => a - b);
+      for (let i = 1; i < boundaries.length; i++) {
+        const time = boundaries[i - 1];
+        const line = page.words.map((word) => {
+          const active = time >= word.start && time < word.end + WORD_TRAIL;
+          const spoken = time >= word.end + WORD_TRAIL;
+          const color = template === "neon" ? active ? captionColor : accent
+            : active && template !== "pop" ? accent : captionColor;
+          const alpha = !active && !spoken && template !== "pop" ? "68" : "00";
+          const label = boxed || template === "minimal" ? word.word : word.word.toUpperCase();
+          const effect = active && template === "pop" ? `\\3c&H${accent}&\\bord8` : "";
+          return `{\\r\\1c&H${color}&\\1a&H${alpha}&${effect}}${text(label)}`;
+        }).join(" ");
+        const glow = template === "neon" ? "\\blur4" : "";
+        cues.push(cue(time + track.offset, boundaries[i] + track.offset, "Caption", `{\\an8\\pos(540,1306)${glow}}${line}`));
+      }
     }
   }
   if (hook) {

@@ -47,7 +47,7 @@ export async function buildVideoPayload(videoId: string) {
           minLength: settings.minLength,
           maxLength: settings.maxLength,
           clipCount: settings.clipCount,
-          narration: settings.narration,
+          narration: settings.opening === "narration",
         }
       : null;
 

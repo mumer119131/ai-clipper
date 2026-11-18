@@ -112,17 +112,24 @@ highlight quality than a hosted model.
 Drop any `.mp3` / `.m4a` into `storage/music/` and it becomes a randomly-chosen
 background bed, auto-ducked under the speech.
 
-### Fonts and narration
+### Clip openings
 
-Choose **Caption font** and **Title font** separately in generation settings,
-presets, or a clip's edit dialog. Enable **Edit options → Narration** for a
-spoken English hook with subtitles over the dimmed opening frame. Split-screen
-plays a dimmed, grayscale slow-motion preview during narration. The full clip
-then plays from the beginning in color. The intro counts toward publishing duration limits.
+Choose **Start on the action**, **Cold open**, or **Narration** in **Edit options**.
+A cold open plays a short moment from later in the clip before returning to the
+beginning. In a clip's edit dialog, adjust that moment and render the first five
+seconds before saving. The preview includes the opening and source audio.
+
+Narration reads the English hook over a dimmed frame with subtitles. Split-screen
+plays a grayscale slow-motion preview during narration. The full clip then
+plays from the beginning in color. An opening added before the clip counts toward
+publishing duration limits.
 Kokoro runs on the server's CPU. The first narration render downloads and
 caches its [quantized model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX)
 from Hugging Face. Narration uses the hook from the clip finder without an
 additional AI call.
+
+Choose **Caption font** and **Title font** separately in generation settings,
+presets, or a clip's edit dialog.
 
 ## Environment variables
 
