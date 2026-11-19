@@ -23,8 +23,7 @@ const jiti=createJiti(import.meta.url,{alias:{'@':path.join(root,'src'),'server-
 let db;
 const originalFetch=globalThis.fetch;
 try {
- for(const dir of readdirSync(path.join(root,'prisma/migrations')).sort()){
-  if(dir==='migration_lock.toml')continue;
+ for(const dir of readdirSync(path.join(root,'prisma/migrations'),{withFileTypes:true}).filter(entry=>entry.isDirectory()).map(entry=>entry.name).sort()){
   execFileSync('sqlite3',[path.join(scratch,'test.db')],{input:readFileSync(path.join(root,'prisma/migrations',dir,'migration.sql'))});
  }
  mkdirSync(path.join(scratch,'renders'));
