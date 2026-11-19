@@ -68,6 +68,7 @@ type ClipData = {
   start: number;
   end: number;
   status: string;
+  qualityStatus: string;
   hasFile: boolean;
   hasRawFile: boolean;
   downloadProgress: ClipDownloadProgress | null;

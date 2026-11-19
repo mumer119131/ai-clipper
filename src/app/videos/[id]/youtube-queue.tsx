@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +9,7 @@ import { formatPkt, pktInputToUtcIso, toPktInputValue } from "@/lib/schedule";
 import type { VideoPayload } from "@/lib/video-payload";
 import { LEGACY_YOUTUBE_QUOTA, YOUTUBE_API_QUOTA, YOUTUBE_CHANNEL_LIMIT, YOUTUBE_RETRY_NOW } from "@/lib/youtube-quota";
 import { rescheduleAutopilotUpload, setYoutubeUploadsPaused, updateAutopilotUpload } from "./actions";
+import { qualityAllowsUpload } from "@/lib/quality";
 
 type Clip = VideoPayload["clips"][number];
 
@@ -89,8 +91,11 @@ export function YoutubeQueue({ videoId, clips, paused, onChanged }: {
               <div className="min-w-0 flex-1 basis-48">
                 <p className="font-medium [overflow-wrap:anywhere]">{clip.title}</p>
                 <p className="text-sm text-muted-foreground">
-                  {uploadLabel(upload)}{upload.slot ? ` · ${formatPkt(Date.parse(upload.slot))}` : ""}
+                  {upload.status === "pending" && !qualityAllowsUpload(clip.qualityStatus)
+                    ? "Held for quality review" : uploadLabel(upload)}{upload.slot ? ` · ${formatPkt(Date.parse(upload.slot))}` : ""}
                 </p>
+                {upload.status === "pending" && !qualityAllowsUpload(clip.qualityStatus) &&
+                  <Link href="/review" className="inline-flex min-h-11 items-center text-sm text-primary underline">Review export</Link>}
                 {upload.error && <p className="mt-1 text-sm text-muted-foreground">{upload.error}</p>}
                 {!paused && Date.parse(upload.nextAttempt) > YOUTUBE_RETRY_NOW &&
                   upload.error && ["pending", "checking"].includes(upload.status) && (

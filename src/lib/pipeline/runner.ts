@@ -2,6 +2,7 @@ import { hasNarration } from "@/lib/opening";
 import type { Clip, Job, Video } from "@prisma/client";
 import { access, rename, rm } from "node:fs/promises";
 import { availableParallelism } from "node:os";
+import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { defaultProvider, modelFor } from "@/lib/ai/providers";
 import { fetchYoutubeTranscript } from "./transcript";
@@ -17,6 +18,8 @@ import { detectClipEffects, listEffects, mixEffectsInPlace, type EffectPlacement
 import { effectiveClipSettings, parseSettings } from "@/lib/generation-settings";
 import { readAutopilotRun, selectAutopilotClips } from "@/lib/autopilot";
 import type { Segment } from "./types";
+import { inspectExport } from "./quality-check";
+import type { QualityReport, RenderSnapshot } from "../quality";
 
 // The renderer fetches raw clips over HTTP — always hit the app locally inside
 // the container, never the public domain (APP_URL, which is used for OAuth).
@@ -273,6 +276,8 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
     }
 
     let progressWrite = Promise.resolve();
+    let quality: QualityReport;
+    let snapshot: RenderSnapshot;
     try {
       if (hasNarration(cs.opening)) await update(jobId, {}, `Preparing narration for "${clip.title}"`);
       const introDuration = await renderClip({
@@ -301,6 +306,11 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
         await mixEffectsInPlace(pendingPath, placements.map((p) => ({ ...p, time: p.time + introDuration })));
       }
       await verifyClipMedia(pendingPath, clip.end - clip.start + introDuration, "Export");
+      const options = renderStyleOptions(cs, clip, segments);
+      snapshot = { settings: cs, duration: clip.end - clip.start + introDuration, introDuration,
+        coldOpen: options.coldOpen ?? null, renderedAt: new Date().toISOString(), title: options.hook };
+      await update(jobId, {}, `Checking export quality for "${clip.title}"`);
+      quality = await inspectExport({ file: pendingPath, clip, segments, snapshot });
       // Keep the previous export available until the replacement is complete.
       await rename(pendingPath, outPath);
     } finally {
@@ -308,7 +318,11 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
       await rm(pendingPath, { force: true }).catch(() => {});
     }
     await db.$transaction(async (tx) => {
-      await tx.clip.update({ where: { id: clip.id }, data: { filePath: outPath, status: "done" } });
+      await tx.clip.update({ where: { id: clip.id }, data: { filePath: outPath, status: "done",
+        renderVersion: randomUUID(), renderSnapshot: JSON.stringify(snapshot), qualityReport: JSON.stringify(quality),
+        qualityStatus: quality.technicalFailure ? "failed" : quality.issues.length ? "review" : "passed",
+        qualityReviewedAt: null,
+      } });
       if (autopilot && !clip.youtubeId) {
         await tx.youtubeUpload.upsert({
           where: { clipId: clip.id },

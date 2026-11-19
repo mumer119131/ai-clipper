@@ -12,6 +12,7 @@ const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
   "https://www.googleapis.com/auth/youtube.readonly",
 ];
+export const YOUTUBE_ANALYTICS_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly";
 
 const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
 const REDIRECT_URI = `${APP_URL}/api/youtube/callback`;
@@ -32,11 +33,11 @@ function oauthClient(): OAuth2 {
 }
 
 /** Google consent URL. `access_type=offline` + `prompt=consent` force a refresh token. */
-export function getAuthUrl(state: string): string {
+export function getAuthUrl(state: string, analytics = false): string {
   return oauthClient().generateAuthUrl({
     access_type: "offline",
     prompt: "consent select_account",
-    scope: SCOPES,
+    scope: analytics ? [...SCOPES, YOUTUBE_ANALYTICS_SCOPE] : SCOPES,
     include_granted_scopes: true,
     state,
   });
@@ -60,11 +61,14 @@ export async function connectFromCode(code: string, creatorChannelId: string): P
 
   const refreshToken = encrypt(tokens.refresh_token);
   await db.$transaction(async (tx) => {
-    const existing = await tx.youtubeAccount.findUnique({ where: { id: creatorChannelId }, select: { channelId: true } });
+    const existing = await tx.youtubeAccount.findUnique({ where: { id: creatorChannelId }, select: { channelId: true, analyticsEnabled: true } });
+    const analyticsEnabled = tokens.scope ? tokens.scope.split(" ").includes(YOUTUBE_ANALYTICS_SCOPE)
+      : existing?.analyticsEnabled ?? false;
     await tx.youtubeAccount.upsert({
       where: { id: creatorChannelId },
-      create: { id: creatorChannelId, refreshToken, channelId, channelTitle },
-      update: { refreshToken, channelId, channelTitle, ...(existing?.channelId !== channelId && { autopilotPreset: null }) },
+      create: { id: creatorChannelId, refreshToken, channelId, channelTitle, analyticsEnabled },
+      update: { refreshToken, channelId, channelTitle, analyticsEnabled, metricsCheckedAt: null, metricsError: null,
+        ...(existing?.channelId !== channelId && { autopilotPreset: null }) },
     });
   });
 }

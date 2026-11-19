@@ -133,6 +133,26 @@ additional AI call.
 Choose **Caption font** and **Title font** separately in generation settings,
 presets, or a clip's edit dialog.
 
+## Quality review and channel results
+
+Finished exports are checked for decodable media, aligned tracks, vertical
+framing, speech cuts at clip and teaser boundaries, long static or dark
+sections, and nearly silent audio. Flagged clips appear in **Quality review**.
+Watch the opening or full export, then approve it to release its queued upload,
+or hold it and edit the project. Media validation failures require a re-render.
+Each new render resets the previous approval. Older exports require a first
+review because their original render settings were not recorded.
+
+**Results** shows YouTube counts and compares published clips by opening,
+length, and saved preset. It saves the settings used for each published export.
+Counts refresh every twelve hours while the server runs. To enable watch
+metrics, enable **YouTube Analytics API** in the same Google Cloud project,
+add `https://www.googleapis.com/auth/yt-analytics.readonly` under Data Access,
+then use **Results → Enable watch analytics** and authorize the same channel.
+Watch reports use a common 28-day window ending two days before the sync.
+Missing reports appear as unavailable. The leading opening can be saved to the
+selected channel's Autopilot preset using the button in Results.
+
 ## Environment variables
 
 | Variable       | Purpose                                             |

@@ -42,6 +42,7 @@ export const WATERMARK_MAX_LEN = 40;
 export const WATERMARK_OPACITY_BOUNDS = { min: 0.2, max: 1 } as const;
 
 export type GenerationSettings = {
+  presetName: string;
   /** Desired clip length window in seconds. */
   minLength: number;
   maxLength: number;
@@ -82,6 +83,7 @@ export type GenerationSettings = {
 };
 
 export const DEFAULT_SETTINGS: GenerationSettings = {
+  presetName: "",
   minLength: 30,
   maxLength: 90,
   clipCount: "auto",
@@ -138,6 +140,7 @@ export function parseSettings(json: string | null | undefined, clipLimit = AUTOP
         ? ("auto" as const)
         : clamp(Math.round(Number(raw.clipCount)), COUNT_BOUNDS.min, clipLimit);
     return {
+      presetName: typeof raw.presetName === "string" ? raw.presetName.trim().slice(0, 60) : "",
       minLength,
       maxLength,
       clipCount,

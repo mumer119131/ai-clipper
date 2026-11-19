@@ -32,6 +32,9 @@ export async function startPublisherOAuth(
   const incomingHost = req.headers.get("host")?.toLowerCase() ?? new URL(req.url).host;
   if (canonical.host !== incomingHost) {
     canonical.searchParams.set("channel", channel.id);
+    if (platform === "youtube" && new URL(req.url).searchParams.get("analytics") === "1") {
+      canonical.searchParams.set("analytics", "1");
+    }
     return NextResponse.redirect(canonical);
   }
   const state = randomBytes(16).toString("hex");

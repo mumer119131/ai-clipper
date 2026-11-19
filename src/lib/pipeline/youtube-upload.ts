@@ -60,6 +60,11 @@ export async function processYoutubeUpload(): Promise<boolean> {
       status: { in: ["pending", "uploading", "checking"] },
       nextAttempt: { lte: new Date() },
       clip: { status: "done", video: { publishingPaused: false } },
+      OR: [
+        { videoId: { not: null } },
+        { session: { not: null } },
+        { clip: { qualityStatus: { in: ["passed", "approved"] } } },
+      ],
     },
     include: { clip: { include: { video: true } } },
     orderBy: { nextAttempt: "asc" },
@@ -69,7 +74,9 @@ export async function processYoutubeUpload(): Promise<boolean> {
   const { clipId, clip } = item;
   const where = { clipId };
   const claimed = await db.youtubeUpload.updateMany({
-    where: { clipId, status: item.status, nextAttempt: item.nextAttempt, clip: { status: "done", video: { publishingPaused: false } } },
+    where: { clipId, status: item.status, nextAttempt: item.nextAttempt,
+      clip: { status: "done", video: { publishingPaused: false },
+        ...(!item.videoId && !item.session ? { qualityStatus: { in: ["passed", "approved"] } } : {}) } },
     data: { status: item.videoId ? "checking" : "uploading", error: null, nextAttempt: new Date(Date.now() + 5 * 60_000) },
   });
   if (!claimed.count) return true;
@@ -249,6 +256,7 @@ export async function processYoutubeUpload(): Promise<boolean> {
     await db.$transaction(async (tx) => {
       await tx.clip.update({ where: { id: clipId }, data: {
         youtubeId, youtubeChannelId: item.channelId, youtubeUrl: `https://youtu.be/${youtubeId}`, scheduledAt: slot,
+        publishedSnapshot: clip.publishedSnapshot ?? clip.renderSnapshot,
       } });
       await tx.youtubeUpload.update({ where, data: { status: "done", error: null, attempts: 0 } });
     });

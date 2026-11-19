@@ -8,5 +8,5 @@ export async function listGenerationPresets(): Promise<GenerationPreset[]> {
     orderBy: [{ nameKey: "asc" }, { id: "asc" }],
     select: { id: true, name: true, settings: true },
   });
-  return rows.map((row) => ({ ...row, settings: parseSettings(row.settings, COUNT_BOUNDS.max) }));
+  return rows.map((row) => ({ ...row, settings: { ...parseSettings(row.settings, COUNT_BOUNDS.max), presetName: row.name } }));
 }

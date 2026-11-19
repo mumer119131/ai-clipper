@@ -2,6 +2,8 @@ import { db } from "@/lib/db";
 import { processJob } from "./runner";
 import { processYoutubeUpload } from "./youtube-upload";
 import { processDueTiktokPost } from "@/lib/tiktok-publishing";
+import { processQualityReview } from "@/lib/quality-review";
+import { processYoutubeMetrics } from "@/lib/youtube-metrics";
 
 const globalState = globalThis as unknown as { __aiClipperWorker?: boolean };
 
@@ -28,6 +30,8 @@ export function startWorker(): void {
   }
   void pollPublishing("YouTube", processYoutubeUpload);
   void pollPublishing("TikTok", processDueTiktokPost);
+  void pollPublishing("Quality review", processQualityReview);
+  void pollPublishing("YouTube results", processYoutubeMetrics);
 
   void (async () => {
     try {

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { CheckCircle2, Loader2, MonitorPlay } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { disconnectYoutubeAction } from "./youtube-actions";
+import Link from "next/link";
 
 export function YoutubeConnect({
   creatorChannelId,
@@ -37,6 +38,7 @@ export function YoutubeConnect({
           <div>
             <p className="text-sm font-medium">Connected{channelTitle ? ` — ${channelTitle}` : ""}</p>
             <p className="text-xs text-muted-foreground">Clips can be published from the video page.</p>
+            <Link href="/performance" className="inline-flex min-h-11 items-center text-sm text-primary underline">View channel results</Link>
           </div>
         </div>
         <Button

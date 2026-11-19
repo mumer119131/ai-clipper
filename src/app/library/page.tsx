@@ -28,6 +28,7 @@ export default async function LibraryPage() {
           New project
         </Link>
       </header>
+      <Link href="/presets" className="mb-5 inline-flex min-h-11 items-center text-sm font-medium text-primary underline">Manage presets</Link>
 
       {projects.length ? <LibraryProjects key={active.id} projects={projects} /> : <EmptyProjects />}
     </div>

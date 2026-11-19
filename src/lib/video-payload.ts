@@ -79,6 +79,7 @@ export async function buildVideoPayload(videoId: string) {
       start: c.start,
       end: c.end,
       status: c.status,
+      qualityStatus: c.qualityStatus,
       hasFile: Boolean(c.filePath),
       hasRawFile: Boolean(c.rawPath || (c.filePath && !isRenderedPath(c.filePath))),
       downloadProgress: job?.status === "running" ? clipDownloadProgress.get(c.id) ?? null : null,

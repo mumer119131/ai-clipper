@@ -4,6 +4,7 @@ import { deletingProjects, manualYoutubeUploads, schedulingYoutubeClips } from "
 import { getConnectedAccount, uploadClip } from "@/lib/youtube";
 import { youtubeErrorReasons, youtubeQuotaFailure, type YoutubeErrorResponse } from "@/lib/youtube-quota";
 import { youtubeClipDestination } from "@/lib/pipeline/youtube-schedule";
+import { requireQualityApproval } from "@/lib/quality-review";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         if (clip.youtubeUpload) {
           throw new Error("This clip is already in the YouTube queue.");
         }
+        await requireQualityApproval(id);
         const creatorChannelId = clip.video.creatorChannelId;
         const account = await getConnectedAccount(creatorChannelId);
         if (!account?.channelId || account.channelId !== body.destinationChannelId) {
@@ -100,7 +102,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
         await db.clip.update({
           where: { id },
-          data: { youtubeId: videoId, youtubeChannelId: account.channelId, youtubeUrl: url, scheduledAt },
+          data: { youtubeId: videoId, youtubeChannelId: account.channelId, youtubeUrl: url, scheduledAt,
+            publishedSnapshot: clip.renderSnapshot },
         });
         send({ type: "done", url, scheduled: Boolean(publishAt) });
       } catch (err) {

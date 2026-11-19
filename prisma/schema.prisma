@@ -91,6 +91,13 @@ model Clip {
   cropTrack   String? // face-aware pan track JSON (see scripts/detect_faces.py)
   effects     String? // AI-placed sound effects JSON: [{ time, effect, reason }]
   settings    String? // per-clip render style override JSON (RenderStyle); null = use the video's
+  renderVersion String?
+  renderSnapshot String?
+  qualityStatus String @default("pending") // pending | passed | review | approved | rejected | failed
+  qualityReport String?
+  qualityReviewedAt DateTime?
+  youtubeMetrics String?
+  publishedSnapshot String?
   ytTitle       String? // AI-written YouTube title (cached)
   ytDescription String? // AI-written YouTube description (cached)
   youtubeId     String? // set once uploaded to YouTube
@@ -141,6 +148,9 @@ model YoutubeAccount {
   channelId    String?  @unique
   channelTitle String?
   autopilotPreset String?
+  analyticsEnabled Boolean @default(false)
+  metricsCheckedAt DateTime?
+  metricsError String?
   connectedAt  DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }

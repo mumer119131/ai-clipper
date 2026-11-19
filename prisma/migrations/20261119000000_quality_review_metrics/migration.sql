@@ -1,0 +1,10 @@
+ALTER TABLE "Clip" ADD COLUMN "renderVersion" TEXT;
+ALTER TABLE "Clip" ADD COLUMN "renderSnapshot" TEXT;
+ALTER TABLE "Clip" ADD COLUMN "qualityStatus" TEXT NOT NULL DEFAULT 'pending';
+ALTER TABLE "Clip" ADD COLUMN "qualityReport" TEXT;
+ALTER TABLE "Clip" ADD COLUMN "qualityReviewedAt" DATETIME;
+ALTER TABLE "Clip" ADD COLUMN "youtubeMetrics" TEXT;
+ALTER TABLE "Clip" ADD COLUMN "publishedSnapshot" TEXT;
+ALTER TABLE "YoutubeAccount" ADD COLUMN "analyticsEnabled" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "YoutubeAccount" ADD COLUMN "metricsCheckedAt" DATETIME;
+ALTER TABLE "YoutubeAccount" ADD COLUMN "metricsError" TEXT;

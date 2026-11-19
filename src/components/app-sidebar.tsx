@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId, useTransition } from "react";
-import { ChevronDown, Clapperboard, FolderOpen, Plus, Settings, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Clapperboard, FolderOpen, Plus, Settings, SlidersHorizontal, ShieldCheck, ChartNoAxesCombined } from "lucide-react";
 import { switchCreatorChannel } from "@/app/channel-actions";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +11,8 @@ const navItems = [
   { href: "/", label: "Create clips", icon: Plus },
   { href: "/library", label: "Library", icon: FolderOpen },
   { href: "/presets", label: "Presets", icon: SlidersHorizontal },
+  { href: "/review", label: "Quality review", icon: ShieldCheck },
+  { href: "/performance", label: "Results", icon: ChartNoAxesCombined },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -20,9 +22,9 @@ function NavLinks({ mobile = false }: { mobile?: boolean }) {
   return (
     <nav
       aria-label="Main navigation"
-      className={mobile ? "grid grid-cols-4 gap-1 px-3 py-1.5" : "flex flex-col gap-1.5 px-4"}
+      className={mobile ? "grid grid-cols-5 gap-1 px-2 py-1.5" : "flex flex-col gap-1.5 px-4"}
     >
-      {navItems.map(({ href, label, icon: Icon }) => {
+      {navItems.filter((item) => !mobile || item.href !== "/presets").map(({ href, label, icon: Icon }) => {
         const exact = pathname === href;
         const active = exact || (href === "/library" && pathname.startsWith("/videos/"));
         return (

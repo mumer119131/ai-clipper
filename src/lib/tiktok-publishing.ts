@@ -4,6 +4,7 @@ import { isRenderedPath } from "@/lib/pipeline/download";
 import { probeClipDuration } from "@/lib/pipeline/clip-media";
 import { deletingProjects } from "@/lib/pipeline/project-activity";
 import { getConnectedAccount, submitTiktokClip, TiktokUploadRejected } from "@/lib/tiktok";
+import { requireQualityApproval } from "@/lib/quality-review";
 
 export const TIKTOK_SUBMISSION_TIMEOUT_MS = 120_000;
 type Post = { caption: string; privacy: string; creatorUsername: string; openId: string };
@@ -36,6 +37,7 @@ export async function postTiktokClip(
   if (!clip?.filePath || clip.status !== "done" || !isRenderedPath(clip.filePath) || deletingProjects.has(clip.videoId)) {
     throw new Error("The finished export is unavailable.");
   }
+  await requireQualityApproval(id);
   const account = await getConnectedAccount(clip.video.creatorChannelId);
   if (!account?.openId || account.openId !== post.openId) {
     throw new Error("The destination account changed. Reconnect the original TikTok account or approve a new post.");
@@ -92,7 +94,8 @@ export async function postTiktokClip(
 
 export async function processDueTiktokPost() {
   const clip = await db.clip.findFirst({
-    where: { tiktokStatus: "scheduled", tiktokScheduledAt: { lte: new Date() } },
+    where: { tiktokStatus: "scheduled", tiktokScheduledAt: { lte: new Date() },
+      qualityStatus: { in: ["passed", "approved"] } },
     orderBy: [{ tiktokScheduledAt: "asc" }, { id: "asc" }],
     select: { id: true, tiktokScheduledAt: true, tiktokSchedule: true, tiktokOpenId: true },
   });
