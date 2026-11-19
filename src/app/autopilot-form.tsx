@@ -38,9 +38,9 @@ export function AutopilotForm({ channel, hasProvider, musicTracks, cpuThreads, u
 
   if (!channel || !hasProvider || !preset) {
     return (
-      <div className="mt-5 rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
+      <div className="mt-5 rounded-xl border border-border bg-background/30 p-4 text-xs leading-relaxed text-muted-foreground">
         <p>Autopilot needs a connected YouTube channel and an AI provider.</p>
-        <Link href="/settings" className="mt-2 inline-block font-medium text-primary underline">Open Settings</Link>
+        <Link href="/settings" className="mt-1 inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">Open Settings</Link>
       </div>
     );
   }

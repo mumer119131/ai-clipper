@@ -72,7 +72,7 @@ export function PresetLibrary({ presets, hasProvider, musicTracks, hasEffects, c
 
   return (
     <div className="mt-6 grid items-start gap-5 xl:grid-cols-[minmax(12rem,0.65fr)_minmax(0,2fr)]">
-      <section aria-labelledby="saved-presets" className="min-w-0 rounded-2xl border border-border bg-card p-4">
+      <section aria-labelledby="saved-presets" className="min-w-0 rounded-2xl border border-border bg-card p-4 xl:sticky xl:top-24">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="saved-presets" className="text-base font-semibold">Saved presets</h2>
           <Button type="button" variant="outline" className="min-h-11" disabled={pending} onClick={() => select(newDraft())}>
@@ -80,13 +80,14 @@ export function PresetLibrary({ presets, hasProvider, musicTracks, hasEffects, c
           </Button>
         </div>
         {rows.length ? (
-          <ul className="mt-3 grid gap-1">
+          <ul className="mt-3 grid max-h-80 gap-1 overflow-y-auto p-0.5">
             {rows.map((preset) => (
               <li key={preset.id} className="min-w-0">
                 <button type="button" aria-pressed={draft.id === preset.id} disabled={pending} onClick={() => select(preset)}
                   className={cn("min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-ring",
                     draft.id === preset.id ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted")}>
-                  {preset.name}
+                  <span className="block">{preset.name}</span>
+                  <span className="mt-1 block text-xs font-normal capitalize text-muted-foreground">{preset.settings.opening.replaceAll("-", " ")} · {preset.settings.splitScreen ? "Facecam + gameplay" : preset.settings.cropMode + " crop"}</span>
                 </button>
               </li>
             ))}

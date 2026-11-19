@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/page-header";
 import { db } from "@/lib/db";
 import { runSystemChecks } from "@/lib/syscheck";
 import { getConnectedAccount, isYoutubeConfigured } from "@/lib/youtube";
@@ -36,17 +37,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="workspace-page">
-      <header className="mb-8">
-        <h1 className="workspace-title">Settings</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Manage AI providers, publishing accounts, and the tools on this machine.
-        </p>
-      </header>
-
-      <ChannelSettings key={active.id} channel={active} />
+      <PageHeader eyebrow={`${active.name} / Studio`} title="Make this studio yours." description="Manage your channel, connect publishing accounts, and choose the tools behind your workflow." />
+      <nav aria-label="Settings sections" className="mb-8 flex flex-wrap gap-2">
+        {[["channel-profile", "Channel profile"], ["publishing-settings", "Publishing"], ["ai-providers", "AI providers"], ["system-tools", "System tools"]].map(([id, label]) => <a key={id} href={`#${id}`} className="section-tab rounded-lg border border-border bg-card hover:border-input">{label}</a>)}
+      </nav>
+      <div id="channel-profile" className="settings-anchor"><ChannelSettings key={active.id} channel={active} /></div>
 
       <section aria-labelledby="publishing-settings" className="mt-8 space-y-4">
-        <h2 id="publishing-settings" className="text-xl font-semibold tracking-tight">Publishing for {active.name}</h2>
+        <h2 id="publishing-settings" className="settings-anchor text-xl font-semibold tracking-tight">Publishing for {active.name}</h2>
         {oauthStatus === "already-linked" && <p role="alert" className="text-sm text-destructive">This account is connected to another creator channel.</p>}
         {oauthStatus && !["connected", "already-linked"].includes(oauthStatus) && (
           <p role="status" className="text-sm text-muted-foreground">{query.meta === "failed"
@@ -98,9 +96,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </Card>
       </section>
 
-      <div className="mt-8"><ProvidersManager providers={safeProviders} /></div>
+      <div id="ai-providers" className="settings-anchor mt-8"><ProvidersManager providers={safeProviders} /></div>
 
-      <Card className="mt-8 rounded-2xl border border-border ring-0 [--card-spacing:--spacing(5)]">
+      <Card id="system-tools" className="settings-anchor mt-8 rounded-2xl border border-border ring-0 [--card-spacing:--spacing(5)]">
         <CardHeader>
           <h2 className="text-lg font-semibold tracking-tight">System dependencies</h2>
           <CardDescription>Tools the pipeline needs on this machine.</CardDescription>

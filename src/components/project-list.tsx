@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChevronRight, Film, FolderOpen } from "lucide-react";
+import { ArrowUpRight, Film, FolderOpen } from "lucide-react";
+import { EmptyState } from "@/components/page-header";
 import { cn, formatDuration } from "@/lib/utils";
 
 const projectStatuses = {
@@ -39,39 +40,24 @@ export function ProjectList({ projects, actions }: {
   actions?: (project: ProjectSummary) => ReactNode;
 }) {
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+    <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
       {projects.map((project) => (
-        <li key={project.id} className="flex items-center">
-          <Link
-            href={`/videos/${project.id}`}
-            className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 p-3 transition-colors hover:bg-muted/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:gap-x-4 sm:p-4"
-          >
-            <span className="relative col-start-1 row-span-2 row-start-1 flex aspect-video w-[68px] items-center justify-center overflow-hidden rounded-lg bg-muted sm:row-span-1 sm:w-[108px]">
-              {project.thumbnail ? (
-                <Image
-                  src={project.thumbnail}
-                  alt=""
-                  fill
-                  sizes="(min-width: 640px) 108px, 68px"
-                  className="object-cover"
-                  unoptimized
-                />
-              ) : <Film className="size-5 text-muted-foreground" aria-hidden />}
-            </span>
-            <span className="col-start-2 row-start-1 min-w-0">
-              <span className="line-clamp-2 block text-sm font-semibold leading-snug sm:line-clamp-1 sm:text-base">{project.title}</span>
-              <span className="mt-1 block truncate text-xs text-muted-foreground sm:text-sm">
-                {project.channel ? `${project.channel} · ` : ""}
-                <span className="tabular-nums">{formatDuration(project.duration)}</span>
-                {" · "}{project._count.clips} {project._count.clips === 1 ? "clip" : "clips"}
-              </span>
-            </span>
-            <span className="col-start-2 row-start-2 sm:col-start-3 sm:row-start-1">
-              <ProjectStatus status={project.status} />
-            </span>
-            <ChevronRight className="col-start-3 row-span-2 row-start-1 size-4 text-muted-foreground sm:col-start-4 sm:row-span-1" aria-hidden />
+        <li key={project.id} className="group overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-input">
+          <Link href={`/videos/${project.id}`} className="block rounded-t-2xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+            <div className="relative flex aspect-video items-center justify-center overflow-hidden border-b border-border bg-muted">
+              {project.thumbnail ? <Image src={project.thumbnail} alt="" fill sizes="(min-width: 1536px) 30vw, (min-width: 640px) 45vw, 100vw" className="object-cover" unoptimized /> : <Film className="size-9 text-muted-foreground" aria-hidden />}
+              <span className="absolute bottom-3 right-3 rounded-md bg-black/80 px-2 py-1 font-mono text-xs text-white">{formatDuration(project.duration)}</span>
+              <span className="absolute right-3 top-3 flex size-9 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"><ArrowUpRight className="size-4" aria-hidden /></span>
+            </div>
+            <div className="px-5 pb-3 pt-5">
+              <h3 className="line-clamp-2 min-h-11 text-sm font-semibold leading-relaxed">{project.title}</h3>
+              <p className="mt-2 truncate text-xs text-muted-foreground">{project.channel || "Source video"} · {project._count.clips} {project._count.clips === 1 ? "clip" : "clips"}</p>
+            </div>
           </Link>
-          {actions?.(project)}
+          <div className="flex min-h-16 items-center justify-between gap-2 border-t border-border/60 px-5 py-2">
+            <ProjectStatus status={project.status} />
+            {actions ? actions(project) : <Link href={`/videos/${project.id}`} className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-ring">Open project <ArrowUpRight className="size-3.5" aria-hidden /></Link>}
+          </div>
         </li>
       ))}
     </ul>
@@ -79,15 +65,5 @@ export function ProjectList({ projects, actions }: {
 }
 
 export function EmptyProjects() {
-  return (
-    <div className="flex items-center gap-4 rounded-2xl border border-dashed border-border bg-card/40 px-4 py-6 sm:px-6">
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-        <FolderOpen className="size-5" aria-hidden />
-      </span>
-      <div>
-        <p className="text-sm font-semibold">No projects yet</p>
-        <p className="mt-1 text-sm text-muted-foreground">Your videos and clips will appear here after you start a project.</p>
-      </div>
-    </div>
-  );
+  return <EmptyState icon={<FolderOpen />} title="Your next story starts here" description="Add a video URL to create your first project. Your source videos, clips, and exports will stay together here." action={<Link href="/" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">Create your first project</Link>} />;
 }

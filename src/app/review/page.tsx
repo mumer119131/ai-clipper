@@ -1,3 +1,5 @@
+import { ShieldCheck } from "lucide-react";
+import { PageHeader, EmptyState } from "@/components/page-header";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { getCreatorChannels } from "@/lib/creator-channels";
@@ -18,15 +20,12 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   });
   return (
     <div className="workspace-page">
-      <h1 className="workspace-title text-3xl sm:text-4xl">Quality review</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        {active.name} · Watch flagged exports and approve them to release queued uploads. Re-rendering runs the checks again.
-      </p>
-      <div className="my-5 flex gap-4 text-sm font-medium">
-        <Link className="min-h-11 py-3 text-primary underline" href="/review">Needs review</Link>
-        <Link className="min-h-11 py-3 text-primary underline" href="/review?held=1">Held exports</Link>
-      </div>
-      {clips.length === 0 ? <p className="text-sm text-muted-foreground">No exports in this view.</p> : (
+      <PageHeader eyebrow={`${active.name} / Publishing`} title="A final look before it goes live." description="Watch flagged exports, check the opening, and approve clips for queued uploads. Re-rendering runs the checks again." actions={<span className="rounded-full border border-border bg-card px-4 py-2 text-sm text-muted-foreground">{clips.length} {held === "1" ? "held" : "to review"}</span>} />
+      <nav aria-label="Review queue" className="section-tabs mb-6">
+        <Link className="section-tab" aria-current={held !== "1" ? "page" : undefined} href="/review">Needs review</Link>
+        <Link className="section-tab" aria-current={held === "1" ? "page" : undefined} href="/review?held=1">Held exports</Link>
+      </nav>
+      {clips.length === 0 ? <EmptyState icon={<ShieldCheck />} title={held === "1" ? "No held exports" : "You’re all caught up"} description={held === "1" ? "Clips you hold will appear here until you’re ready to revisit them." : "Exports that need your attention will appear here before they are published."} action={<Link href="/library" className="section-tab text-primary">Go to library</Link>} /> : (
         <div className="grid gap-4">{clips.map(({ qualityReport, ...clip }) =>
           <ReviewItem key={clip.id + clip.renderVersion} clip={{ ...clip, report: readQualityReport(qualityReport) }} />)}</div>
       )}

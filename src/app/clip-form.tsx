@@ -133,12 +133,13 @@ export function ClipForm({
         )}
       >
         <div className="min-w-0">
-          <h1 id="import-heading" className={hasPreviewed ? "text-2xl font-semibold tracking-tight" : "max-w-[12ch] text-4xl leading-[1.08] font-semibold tracking-[-0.055em] text-balance sm:text-5xl xl:text-[3.65rem]"}>
-            {hasPreviewed ? "Create clips" : <>Turn long videos into <span className="text-primary">short clips.</span></>}
-          </h1>
+          {!hasPreviewed && <p className="eyebrow mb-4">Start with a video</p>}
+          <h2 id="import-heading" className={hasPreviewed ? "text-2xl font-semibold tracking-tight" : "max-w-[17ch] text-3xl leading-[1.2] font-semibold tracking-[-0.045em] text-balance sm:text-4xl"}>
+            {hasPreviewed ? "Create clips" : <>Long video.<br /><span className="text-primary">A whole new story.</span></>}
+          </h2>
           {!hasPreviewed && (
             <p className="mt-4 max-w-[42ch] text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Find the best moments in a YouTube video, review your cuts, and render them in 9:16.
+              Drop a YouTube link. Find the moments worth sharing, give them your look, and publish in vertical.
             </p>
           )}
           <form onSubmit={onPreview} className={hasPreviewed ? "mt-4" : "mt-7 max-w-xl"} aria-busy={loading}>

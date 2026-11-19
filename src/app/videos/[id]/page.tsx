@@ -38,13 +38,14 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
         Back to library
       </Link>
 
-      <header className="flex min-w-0 items-center gap-3 sm:gap-6">
+      <header className="flex min-w-0 flex-col items-start gap-5 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center sm:gap-6 sm:p-6">
         <div className="relative flex aspect-video w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-card sm:w-52 sm:rounded-2xl">
           {video.thumbnail ? (
             <Image src={video.thumbnail} alt="" fill sizes="(max-width: 639px) 80px, 208px" className="object-cover" unoptimized />
           ) : <Film className="size-7 text-muted-foreground" aria-hidden />}
         </div>
         <div className="min-w-0">
+          <p className="eyebrow mb-3">Project workspace</p>
           <h1 className="workspace-title text-2xl [overflow-wrap:anywhere] sm:text-4xl">{video.title}</h1>
           <p className="mt-2 text-sm font-medium text-primary">{video.creatorChannel.name}</p>
           <p className="mt-2 text-sm text-muted-foreground">

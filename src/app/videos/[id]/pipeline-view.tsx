@@ -442,11 +442,11 @@ export function PipelineView({
           value={mediaTab ?? (currentStage === "export" && downloadClips.length > 0 ? "downloads" : "exports")}
           onValueChange={(value) => setMediaTab(value as "downloads" | "exports")}
         >
-          <Tabs.List className="mb-4 inline-flex rounded-lg border border-border bg-muted/50 p-1" aria-label="Clip files">
-            <Tabs.Tab value="downloads" className="min-h-9 rounded-md px-3 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground">
+          <Tabs.List className="section-tabs" aria-label="Clip files">
+            <Tabs.Tab value="downloads" className="section-tab data-active:bg-secondary data-active:text-foreground">
               Downloads
             </Tabs.Tab>
-            <Tabs.Tab value="exports" className="min-h-9 rounded-md px-3 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground">
+            <Tabs.Tab value="exports" className="section-tab data-active:bg-secondary data-active:text-foreground">
               Exports {doneClips.length > 0 && <span className="ml-1 tabular-nums">{doneClips.length}</span>}
             </Tabs.Tab>
           </Tabs.List>
