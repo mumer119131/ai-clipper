@@ -187,6 +187,15 @@ Set up Meta once for this installation:
    assets, and choose the Page. Repeat for other creator channels using the same
    app credentials and the appropriate Pages.
 
+For an ngrok callback through the existing Mac-to-Kali tunnel, run
+`node scripts/meta-oauth-proxy.mjs` on the Mac, then
+`ngrok http http://127.0.0.1:4318 --inspect=false` in another terminal. The proxy
+forwards only the two public OAuth routes to `http://127.0.0.1:4300` and blocks
+all other paths. Set `META_PROXY_UPSTREAM` if the private server uses another
+local port. Use ngrok's HTTPS origin for `META_APP_URL`, and register its exact
+`/api/meta/callback` URL in Meta. Keep the proxy, ngrok, and SSH tunnel running
+while connecting accounts. If the ngrok origin changes, update both settings.
+
 Page tokens and pending Page choices are encrypted. Reconnect if permissions or
 access expire. Uploads use local binary files, so exported media does not need
 a public URL. Facebook exports are limited to 3–90 seconds including intros;
