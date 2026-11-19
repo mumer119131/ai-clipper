@@ -26,8 +26,11 @@ export async function startPublisherOAuth(
     : (await getCreatorChannels()).active;
   if (!channel) return statusRedirect(platform, "badstate");
   // On a different host the OAuth callback cannot read this origin's cookies.
+  // Next.js can reconstruct req.url with the internal listening hostname.
+  // The Host header keeps the browser-facing host and port through SSH tunnels.
   const canonical = new URL(`/api/${platform}/auth`, base);
-  if (canonical.hostname !== new URL(req.url).hostname) {
+  const incomingHost = req.headers.get("host")?.toLowerCase() ?? new URL(req.url).host;
+  if (canonical.host !== incomingHost) {
     canonical.searchParams.set("channel", channel.id);
     return NextResponse.redirect(canonical);
   }
