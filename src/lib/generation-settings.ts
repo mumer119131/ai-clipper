@@ -1,5 +1,6 @@
 import { parseClipFont, type ClipFont } from "./clip-fonts";
 import { parseSplitScreen, type SplitScreen } from "./split-screen";
+import { DEFAULT_NARRATION_VOICE, parseNarrationVoice, type NarrationVoice } from "./narration-voices";
 
 /** Per-video generation options chosen on the generate screen. */
 
@@ -60,6 +61,7 @@ export type GenerationSettings = {
   titlePosition: TitlePosition;
   titleFont: ClipFont;
   opening: OpeningMode;
+  narrationVoice: NarrationVoice;
   coldOpenStart: number | null;
   coldOpenLength: number | null;
   splitScreen: SplitScreen | null;
@@ -99,6 +101,7 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
   titlePosition: "top",
   titleFont: "inter",
   opening: "direct",
+  narrationVoice: DEFAULT_NARRATION_VOICE,
   coldOpenStart: null,
   coldOpenLength: null,
   splitScreen: null,
@@ -159,6 +162,7 @@ export function parseSettings(json: string | null | undefined, clipLimit = AUTOP
       titleSize: CAPTION_SIZES.includes(raw.titleSize as CaptionSize) ? raw.titleSize! : DEFAULT_SETTINGS.titleSize,
       titlePosition: TITLE_POSITIONS.includes(raw.titlePosition as TitlePosition) ? raw.titlePosition! : DEFAULT_SETTINGS.titlePosition,
       titleFont: parseClipFont(raw.titleFont),
+      narrationVoice: parseNarrationVoice(raw.narrationVoice),
       opening: raw.opening && OPENING_MODES.includes(raw.opening) ? raw.opening
         : raw.narration === true ? "narration" : "direct",
       coldOpenStart: typeof raw.coldOpenStart === "number" && Number.isFinite(raw.coldOpenStart)
@@ -237,6 +241,7 @@ export type RenderStyle = Pick<
   | "titlePosition"
   | "titleFont"
   | "opening"
+  | "narrationVoice"
   | "coldOpenStart"
   | "coldOpenLength"
   | "splitScreen"
@@ -263,6 +268,7 @@ export function pickRenderStyle(s: GenerationSettings): RenderStyle {
     titlePosition: s.titlePosition,
     titleFont: s.titleFont,
     opening: s.opening,
+    narrationVoice: s.narrationVoice,
     coldOpenStart: s.coldOpenStart,
     coldOpenLength: s.coldOpenLength,
     splitScreen: s.splitScreen,

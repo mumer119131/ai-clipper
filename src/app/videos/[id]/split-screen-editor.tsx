@@ -23,8 +23,9 @@ function rectangle(a: Point, b: Point): CropRegion {
   return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) };
 }
 
-export function SplitScreenEditor({ clipId, enabled, value, onEnabled, onChange }: {
-  clipId: string;
+export function SplitScreenEditor({ clipId, sourceUrl = "", enabled, value, onEnabled, onChange }: {
+  clipId?: string;
+  sourceUrl?: string;
   enabled: boolean;
   value: SplitScreen | null;
   onEnabled: (enabled: boolean) => void;
@@ -34,10 +35,13 @@ export function SplitScreenEditor({ clipId, enabled, value, onEnabled, onChange 
   const [frame, setFrame] = useState<{ url: string; aspect: number }>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [referenceUrl, setReferenceUrl] = useState("");
   const [area, setArea] = useState<Area>("facecam");
   const [draft, setDraft] = useState<CropRegion>();
   const start = useRef<Point>(null);
   const request = useRef<AbortController>(null);
+  const currentValue = useRef(value);
+  useEffect(() => { currentValue.current = value; }, [value]);
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
@@ -52,7 +56,10 @@ export function SplitScreenEditor({ clipId, enabled, value, onEnabled, onChange 
     setError("");
     let url: string | undefined;
     try {
-      const response = await fetch(`/api/clips/${clipId}/split-frame`, { method: "POST", signal: controller.signal });
+      const response = await fetch(clipId ? `/api/clips/${clipId}/split-frame` : "/api/source-frame", {
+        method: "POST", signal: controller.signal,
+        ...(!clipId ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: sourceUrl || referenceUrl }) } : {}),
+      });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
         throw new Error(body?.error || "Could not load the preview frame.");
@@ -62,7 +69,10 @@ export function SplitScreenEditor({ clipId, enabled, value, onEnabled, onChange 
       image.src = url;
       await image.decode();
       if (controller.signal.aborted) return;
-      setFrame({ url, aspect: image.naturalWidth / image.naturalHeight });
+      const aspect = image.naturalWidth / image.naturalHeight;
+      if (aspect < 0.2 || aspect > 8) throw new Error("Unsupported source aspect ratio.");
+      setFrame({ url, aspect });
+      if (currentValue.current && Math.abs(currentValue.current.sourceAspect - aspect) > 0.000001) onChange({ ...currentValue.current, sourceAspect: aspect });
       url = undefined;
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not load the preview frame.");
@@ -114,7 +124,7 @@ export function SplitScreenEditor({ clipId, enabled, value, onEnabled, onChange 
         <Switch id={id} checked={enabled} onCheckedChange={(next) => {
           onEnabled(next);
           if (next && !value) setArea("facecam");
-          if (next && !frame) void loadFrame();
+          if (next && !frame && (clipId || sourceUrl || referenceUrl)) void loadFrame();
           if (!next) {
             request.current?.abort();
             setLoading(false);
@@ -123,12 +133,34 @@ export function SplitScreenEditor({ clipId, enabled, value, onEnabled, onChange 
       </div>
       {enabled && (
         <>
+          {!clipId && <div className="space-y-2">
+            {!sourceUrl && <div className="grid gap-2"><Label htmlFor={`${id}-source`}>Reference video URL</Label>
+              <Input id={`${id}-source`} type="url" value={referenceUrl} onChange={(event) => setReferenceUrl(event.target.value)} placeholder="Paste a YouTube URL to position the facecam" /></div>}
+            <p className="text-xs text-muted-foreground">Crop positions are saved with the preset. Load a frame or reference image to match the streamer’s layout. The initial template uses a top-left facecam.</p>
+            <Label htmlFor={`${id}-image`}>Or use a reference image</Label>
+            <Input id={`${id}-image`} type="file" accept="image/png,image/jpeg,image/webp" onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              if (file.size > 10 * 1024 * 1024) { setError("Choose an image smaller than 10 MB."); return; }
+              request.current?.abort();
+              const controller = new AbortController(); request.current = controller; setLoading(false);
+              const url = URL.createObjectURL(file);
+              try {
+                const image = new window.Image(); image.src = url; await image.decode();
+                if (controller.signal.aborted) { URL.revokeObjectURL(url); return; }
+                const aspect = image.naturalWidth / image.naturalHeight;
+                if (aspect < 0.2 || aspect > 8) throw new Error("Use an image with the same aspect ratio as the source video.");
+                setFrame({ url, aspect }); setError("");
+                if (currentValue.current && Math.abs(currentValue.current.sourceAspect - aspect) > 0.000001) onChange({ ...currentValue.current, sourceAspect: aspect });
+              } catch { URL.revokeObjectURL(url); setError("Could not load this reference image."); }
+            }} />
+          </div>}
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant={area === "facecam" ? "secondary" : "outline"} className="min-h-11"
               aria-pressed={area === "facecam"} onClick={() => setArea("facecam")}>Draw facecam</Button>
             <Button type="button" variant={area === "gameplay" ? "secondary" : "outline"} className="min-h-11"
               aria-pressed={area === "gameplay"} disabled={!value} onClick={() => setArea("gameplay")}>Draw gameplay</Button>
-            <Button type="button" variant="ghost" className="min-h-11" disabled={loading} onClick={loadFrame}>
+            <Button type="button" variant="ghost" className="min-h-11" disabled={loading || (!clipId && !sourceUrl && !referenceUrl.trim())} onClick={loadFrame}>
               {loading ? <Loader2 className="animate-spin" aria-hidden /> : <RefreshCw aria-hidden />}
               {loading ? "Loading frame…" : frame ? "New frame" : "Get frame"}
             </Button>
@@ -176,7 +208,7 @@ export function SplitScreenEditor({ clipId, enabled, value, onEnabled, onChange 
                             if (entered === Number((editing[key] * 100).toFixed(1))) return;
                             selectRegion({ ...editing, [key]: entered / 100 });
                           }}
-                          onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+                          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} />
                       </Label>
                     ))}
                   </div>

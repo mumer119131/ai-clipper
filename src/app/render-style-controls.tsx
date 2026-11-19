@@ -28,7 +28,10 @@ import {
 } from "@/lib/generation-settings";
 import { sliderValues } from "@/lib/slider-values";
 import { CLIP_FONTS, type ClipFont } from "@/lib/clip-fonts";
-import { coldOpenWindow, hasColdOpen, type OpeningSuggestion } from "@/lib/opening";
+import { coldOpenWindow, hasColdOpen, hasNarration, type OpeningSuggestion } from "@/lib/opening";
+import { NarrationVoicePicker } from "./narration-voice-picker";
+import { SplitScreenEditor } from "./videos/[id]/split-screen-editor";
+import { DEFAULT_SPLIT_SCREEN } from "@/lib/split-screen";
 import { cn } from "@/lib/utils";
 
 const TEMPLATES: { id: CaptionTemplate; name: string; description: string }[] = [
@@ -175,6 +178,7 @@ export function RenderStyleControls({
   clipDuration,
   openingPreview,
   openingSuggestion,
+  sourceUrl,
 }: {
   value: RenderStyle;
   onChange: (patch: Partial<RenderStyle>) => void;
@@ -184,6 +188,7 @@ export function RenderStyleControls({
   clipDuration?: number;
   openingPreview?: ReactNode;
   openingSuggestion?: OpeningSuggestion | null;
+  sourceUrl?: string;
 }) {
   const titleToggleId = useId();
   const openingHelpId = useId();
@@ -208,6 +213,7 @@ export function RenderStyleControls({
             ))}
           </div>
           <p id={openingHelpId} className="text-xs text-muted-foreground">{OPENINGS[value.opening].description}</p>
+          {hasNarration(value.opening) && <NarrationVoicePicker value={value.narrationVoice} onChange={(narrationVoice) => onChange({ narrationVoice })} />}
           {cold && cold.lastStart > 0 && (
             <div className="grid gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -231,7 +237,9 @@ export function RenderStyleControls({
           )}
           {openingPreview}
         </div>
-        {splitEditor}
+        {splitEditor || <SplitScreenEditor key={sourceUrl || "preset"} sourceUrl={sourceUrl} enabled={Boolean(value.splitScreen)} value={value.splitScreen}
+          onEnabled={(enabled) => onChange({ splitScreen: enabled ? { ...DEFAULT_SPLIT_SCREEN, facecam: { ...DEFAULT_SPLIT_SCREEN.facecam } } : null })}
+          onChange={(splitScreen) => onChange({ splitScreen })} />}
       </fieldset>
       {/* Caption template */}
       <div className="grid gap-3">
@@ -355,7 +363,7 @@ export function RenderStyleControls({
       </fieldset>
 
       {/* Crop style */}
-      {!splitEnabled && <div className="grid gap-2">
+      {!(splitEnabled ?? Boolean(value.splitScreen)) && <div className="grid gap-2">
         <Label className="font-medium">Crop style</Label>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Crop style">
           {CROP_STYLES.map((c) => {

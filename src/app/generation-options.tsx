@@ -21,6 +21,7 @@ export function GenerationOptions({
   hasEffects,
   cpuThreads,
   editingPreset = false,
+  sourceUrl,
 }: {
   value: GenerationSettings;
   onChange: (next: GenerationSettings) => void;
@@ -29,6 +30,7 @@ export function GenerationOptions({
   hasEffects: boolean;
   cpuThreads: number;
   editingPreset?: boolean;
+  sourceUrl?: string;
 }) {
   const auto = value.clipCount === "auto";
 
@@ -137,6 +139,7 @@ export function GenerationOptions({
             value={value}
             onChange={(patch) => onChange({ ...value, ...patch })}
             musicTracks={musicTracks}
+            sourceUrl={sourceUrl}
           />
 
           {/* Sound effects */}

@@ -11,6 +11,10 @@ export type SplitScreen = {
 export const FULL_FRAME: CropRegion = { x: 0, y: 0, width: 1, height: 1 };
 export const MIN_REGION_SIZE = 0.03;
 export const FACECAM_SHARE = 1 / 3;
+export const DEFAULT_SPLIT_SCREEN: SplitScreen = {
+  facecam: { x: 0, y: 0, width: 0.25, height: 0.3 }, gameplay: null,
+  sourceAspect: 16 / 9, gameplayOnTop: false, fillGameplay: false,
+};
 
 export function parseCropRegion(value: unknown): CropRegion | null {
   if (!value || typeof value !== "object") return null;

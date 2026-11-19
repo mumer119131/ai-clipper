@@ -1,12 +1,9 @@
-import { execFile } from "node:child_process";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { db } from "@/lib/db";
 import { downloadSegment, isRenderedPath } from "@/lib/pipeline/download";
-
-const exec = promisify(execFile);
+import { sourceFrame } from "@/lib/pipeline/source-frame";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -36,15 +33,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         preview: true, maxAttempts: 1, signal: req.signal,
       });
     }
-    const { stdout } = await exec("ffmpeg", [
-      "-v", "error", "-ss", String(seek), "-i", source,
-      "-map", "0:v:0", "-vf", "scale='max(2,trunc(iw*sar/2)*2)':ih,setsar=1,scale='min(960,iw)':-2",
-      "-frames:v", "1", "-an", "-c:v", "mjpeg", "-q:v", "3", "-f", "image2pipe", "pipe:1",
-    ], { signal: req.signal, timeout: 12_000, maxBuffer: 3 * 1024 * 1024, encoding: "buffer", windowsHide: true });
-    if (stdout.length === 0) throw new Error("No frame at sample time");
-    return new Response(new Uint8Array(stdout), { headers: {
-      "Content-Type": "image/jpeg", "Cache-Control": "private, no-store",
-    } });
+    return await sourceFrame(source, seek, req.signal);
   } catch {
     return Response.json({ error: "Could not load a source frame. Try another frame." }, { status: 502 });
   } finally {

@@ -153,6 +153,22 @@ Watch reports use a common 28-day window ending two days before the sync.
 Missing reports appear as unavailable. The leading opening can be saved to the
 selected channel's Autopilot preset using the button in Results.
 
+## Narration voices and reusable layouts
+
+For **Narration** or **Cold open + narration**, choose a narration voice in
+**Edit options**. All 28 English voices supported by the installed Kokoro engine
+are available, with female/male filtering, American/British labels, and a saved
+audio preview for each voice. The selected voice is stored in generation
+presets, Autopilot settings, and individual clip overrides. Existing presets
+keep Heart as their default. Re-render an existing clip to apply a voice change.
+
+**Facecam + gameplay** is available in the same controls when adding a URL,
+editing an Autopilot preset, or saving a preset in the Presets tab. Enable it,
+load a reference frame from the source URL (or use a local reference image), and
+draw the facecam/gameplay regions. Saved coordinates apply to every clip using
+that preset. Match them to the source stream's layout; swap the panel order or
+choose fit/fill gameplay as needed. Individual clips can still override them.
+
 ## Facebook and Instagram Reels
 
 Each creator channel can connect a Facebook Page and its linked professional

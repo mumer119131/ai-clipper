@@ -132,7 +132,7 @@ export function AutopilotForm({ channel, hasProvider, musicTracks, cpuThreads, u
             cpuThreads={cpuThreads}
             disabled={pending}
           />
-          <RenderStyleControls value={preset.settings} musicTracks={musicTracks}
+          <RenderStyleControls value={preset.settings} musicTracks={musicTracks} sourceUrl={url}
             onChange={(patch) => setPreset({ ...preset, settings: { ...preset.settings, ...patch } })} />
           <Button type="button" variant="secondary" onClick={() => submit(true)}>Save preset</Button>
         </fieldset>

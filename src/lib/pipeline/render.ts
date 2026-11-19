@@ -109,6 +109,7 @@ type RenderOptions = {
   durationSec: number;
   hook: string | null;
   narrationText?: string;
+  narrationVoice?: RenderStyle["narrationVoice"];
   coldOpen?: { start: number; length: number; rawPath?: string; cropTrack?: ClipProps["cropTrack"] };
   splitScreen?: ClipProps["splitScreen"];
   words: Word[];
@@ -183,7 +184,7 @@ export async function renderClip(opts: RenderOptions): Promise<number> {
     if (opts.narrationText?.trim()) {
       const audioSrc = path.join(path.dirname(opts.outPath), `narration-${randomUUID()}.wav`);
       temporary.push(audioSrc);
-      const intro = await synthesizeNarration(opts.narrationText, audioSrc);
+      const intro = await synthesizeNarration(opts.narrationText, audioSrc, opts.narrationVoice);
       opening.narration = { ...intro, audioSrc };
     }
     await renderClipMedia(opts, opening);

@@ -237,7 +237,7 @@ export function ClipForm({
             if (preset) setSettings({ ...preset.settings, clipFinder: hasProvider ? preset.settings.clipFinder : "self" });
           }} />
           <GenerationOptions value={settings} onChange={(next) => { setPresetId(""); setSettings({ ...next, presetName: "" }); }}
-            hasProvider={hasProvider} musicTracks={musicTracks} hasEffects={hasEffects} cpuThreads={cpuThreads} />
+            hasProvider={hasProvider} musicTracks={musicTracks} hasEffects={hasEffects} cpuThreads={cpuThreads} sourceUrl={url} />
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
             <p className="text-sm text-muted-foreground">
               {settings.clipFinder === "self" ? (

@@ -115,6 +115,7 @@ export function ClipEditDialog({
               setStyle((s) => ({ ...s, ...patch }));
             }}
             musicTracks={musicTracks}
+            sourceUrl={sourceUrl ?? undefined}
             clipDuration={clipDuration}
             openingSuggestion={openingSuggestion}
             openingPreview={clipId && <OpeningPreview key={JSON.stringify(style)} clipId={clipId} style={style}
