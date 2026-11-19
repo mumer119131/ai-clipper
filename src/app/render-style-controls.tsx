@@ -16,7 +16,7 @@ import {
   WATERMARK_MAX_LEN,
   WATERMARK_OPACITY_BOUNDS,
   TITLE_FONT_SIZE,
-  TITLE_PLACEMENT,
+  resolveTitlePlacement,
   TITLE_POSITIONS,
   OPENING_MODES,
   type CaptionSize,
@@ -192,7 +192,10 @@ export function RenderStyleControls({
 }) {
   const titleToggleId = useId();
   const openingHelpId = useId();
-  const titlePlacement = TITLE_PLACEMENT[value.titlePosition];
+  const isSplit = splitEnabled ?? Boolean(value.splitScreen);
+  const previewSplit = isSplit ? value.splitScreen ?? DEFAULT_SPLIT_SCREEN : null;
+  const titlePlacement = resolveTitlePlacement(value.titlePosition, previewSplit);
+  const seamPercent = resolveTitlePlacement("seam", previewSplit).percent;
   const cold = clipDuration && hasColdOpen(value.opening)
     ? coldOpenWindow(clipDuration, value.coldOpenStart ?? openingSuggestion?.start ?? null,
       value.coldOpenLength ?? openingSuggestion?.length ?? null) : null;
@@ -338,18 +341,19 @@ export function RenderStyleControls({
             </div>
             <div className="grid gap-2">
               <Label>Title position</Label>
-              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Title position">
-                {TITLE_POSITIONS.map((position) => (
+              <div className={cn("grid gap-2", isSplit || value.titlePosition === "seam" ? "grid-cols-2" : "grid-cols-3")} role="group" aria-label="Title position">
+                {TITLE_POSITIONS.filter(position => position !== "seam" || isSplit || value.titlePosition === "seam").map((position) => (
                   <button key={position} type="button" aria-pressed={value.titlePosition === position}
                     onClick={() => onChange({ titlePosition: position })}
                     className={cn("min-h-11 rounded-lg border px-2 text-sm font-medium capitalize",
                       value.titlePosition === position ? "border-primary bg-primary/10" : "border-border hover:bg-muted")}>
-                    {position}
+                    {position === "seam" ? "Between panels" : position}
                   </button>
                 ))}
               </div>
               <div className="relative mx-auto aspect-[9/16] w-32 overflow-hidden rounded-lg bg-gradient-to-b from-slate-700 to-slate-900"
-                role="img" aria-label={`Title banner preview, ${value.titlePosition}`}>
+                role="img" aria-label={`Title banner preview, ${value.titlePosition === "seam" ? "between panels" : value.titlePosition}`}>
+                {previewSplit && <><span className="absolute inset-x-0 top-0 flex items-center justify-center bg-primary/15 text-[9px] text-foreground" style={{ height: `${seamPercent}%` }}>{previewSplit.gameplayOnTop ? "Gameplay" : "Facecam"}</span><span className="absolute inset-x-0 bottom-0 flex items-center justify-center border-t border-dashed border-primary/60 text-[9px] text-foreground" style={{ height: `${100 - seamPercent}%` }}>{previewSplit.gameplayOnTop ? "Facecam" : "Gameplay"}</span></>}
                 <span aria-hidden="true" className="absolute inset-x-2 rounded-md px-1 py-1 text-center font-bold leading-tight"
                   style={{ top: `${titlePlacement.percent}%`, transform: `translateY(${titlePlacement.offset}%)`,
                     color: value.titleColor, background: value.titleBackground,
@@ -357,6 +361,7 @@ export function RenderStyleControls({
                   Watch what happens next
                 </span>
               </div>
+              {value.titlePosition === "seam" && <p className="text-xs leading-relaxed text-muted-foreground">{isSplit ? "Centers the title across the join, with half over each panel. Follows the panels when you swap them." : "Enable Facecam + gameplay to place the title across the join. Otherwise it appears in the middle."}</p>}
             </div>
           </>
         )}

@@ -13,7 +13,7 @@ import {
 } from "remotion";
 import { Captions } from "./Captions";
 import { clipFrames, openingFrames, splitIntroPlaybackRate, type ClipProps, type CropTrack, type WatermarkPosition } from "./props";
-import { TITLE_FONT_SIZE, TITLE_PLACEMENT } from "../src/lib/generation-settings";
+import { TITLE_FONT_SIZE, resolveTitlePlacement } from "../src/lib/generation-settings";
 import { CLIP_FONTS, type ClipFont } from "../src/lib/clip-fonts";
 import { CAPTION_FONT_SIZE } from "./caption-pages";
 import { SplitScreenLayout } from "../src/components/split-screen-layout";
@@ -142,10 +142,10 @@ const BlurFitVideo: React.FC<{ videoSrc: string; muted?: boolean }> = ({ videoSr
   );
 };
 
-const HookCard: React.FC<Pick<ClipProps, "titleColor" | "titleBackground" | "titleSize" | "titleFont" | "titlePosition"> & { hook: string }> = ({
-  hook, titleColor, titleBackground, titleSize, titleFont, titlePosition = "top",
+const HookCard: React.FC<Pick<ClipProps, "titleColor" | "titleBackground" | "titleSize" | "titleFont" | "titlePosition" | "splitScreen"> & { hook: string }> = ({
+  hook, titleColor, titleBackground, titleSize, titleFont, titlePosition = "top", splitScreen,
 }) => {
-  const placement = TITLE_PLACEMENT[titlePosition];
+  const placement = resolveTitlePlacement(titlePosition, splitScreen);
   return (
     <div
       style={{
@@ -357,7 +357,7 @@ export const ClipVideo: React.FC<ClipProps> = ({
         />
 
         {hook && <HookCard hook={hook} titleColor={titleColor} titleBackground={titleBackground} titleSize={titleSize}
-          titleFont={titleFont} titlePosition={titlePosition} />}
+          titleFont={titleFont} titlePosition={titlePosition} splitScreen={splitScreen} />}
         <AbsoluteFill style={{ fontFamily: clipFontFamily(captionFont) }}>
           <Captions words={words} accent={accent} color={captionColor} template={template} size={captionSize} />
         </AbsoluteFill>

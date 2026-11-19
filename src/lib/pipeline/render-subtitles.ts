@@ -1,7 +1,7 @@
 import { CAPTION_FONT_SIZE, CAPTION_LEAD, CAPTION_TRAIL, paginateCaptions, WORD_TRAIL } from "../../../remotion/caption-pages";
 import type { ClipProps } from "../../../remotion/props";
 import { FPS, OUT_HEIGHT, OUT_WIDTH, openingFrames } from "../../../remotion/props";
-import { TITLE_FONT_SIZE, TITLE_PLACEMENT } from "../generation-settings";
+import { TITLE_FONT_SIZE, resolveTitlePlacement } from "../generation-settings";
 import { CLIP_FONTS } from "../clip-fonts";
 
 function assColor(hex: string) {
@@ -25,7 +25,7 @@ function cue(start: number, end: number, style: string, value: string) {
 
 type SubtitleOptions = Pick<ClipProps, "words" | "template" | "captionSize" | "hook" | "watermark" |
   "watermarkPosition" | "watermarkSize" | "watermarkOpacity" | "durationSec" |
-  "accent" | "captionColor" | "captionFont" | "titleColor" | "titleBackground" | "titleSize" | "titleFont" | "titlePosition" | "narration" | "coldOpen">;
+  "accent" | "captionColor" | "captionFont" | "titleColor" | "titleBackground" | "titleSize" | "titleFont" | "titlePosition" | "splitScreen" | "narration" | "coldOpen">;
 
 export function renderSubtitles(opts: SubtitleOptions) {
   const { words, template, captionSize, hook, watermark, watermarkPosition, watermarkSize, watermarkOpacity, durationSec } = opts;
@@ -76,7 +76,7 @@ export function renderSubtitles(opts: SubtitleOptions) {
     }
   }
   if (hook) {
-    const { percent, an } = TITLE_PLACEMENT[opts.titlePosition ?? "top"];
+    const { percent, an } = resolveTitlePlacement(opts.titlePosition, opts.splitScreen);
     cues.push(body(0, durationSec, "Hook", `{\\an${an}\\pos(${OUT_WIDTH / 2},${Math.round(OUT_HEIGHT * percent / 100)})}${text(hook)}`));
   }
   if (watermark) {

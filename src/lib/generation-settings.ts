@@ -1,5 +1,5 @@
 import { parseClipFont, type ClipFont } from "./clip-fonts";
-import { parseSplitScreen, type SplitScreen } from "./split-screen";
+import { FACECAM_SHARE, parseSplitScreen, type SplitScreen } from "./split-screen";
 import { DEFAULT_NARRATION_VOICE, parseNarrationVoice, type NarrationVoice } from "./narration-voices";
 
 /** Per-video generation options chosen on the generate screen. */
@@ -12,7 +12,7 @@ export type CaptionSize = (typeof CAPTION_SIZES)[number];
 
 export const TITLE_FONT_SIZE = { sm: 44, md: 56, lg: 68 };
 
-export const TITLE_POSITIONS = ["top", "middle", "bottom"] as const;
+export const TITLE_POSITIONS = ["top", "middle", "bottom", "seam"] as const;
 export const OPENING_MODES = ["direct", "cold-open", "narration", "cold-open-narration"] as const;
 export type OpeningMode = (typeof OPENING_MODES)[number];
 export type TitlePosition = (typeof TITLE_POSITIONS)[number];
@@ -20,7 +20,16 @@ export const TITLE_PLACEMENT = {
   top: { percent: 12, offset: 0, an: 8 },
   middle: { percent: 50, offset: -50, an: 5 },
   bottom: { percent: 89, offset: -100, an: 2 },
+  seam: { percent: 50, offset: -50, an: 5 },
 } as const;
+
+/** Center the whole title banner across the panel boundary, including after a panel swap. */
+export function resolveTitlePlacement(position: TitlePosition = "top", splitScreen?: SplitScreen | null) {
+  if (position === "seam" && splitScreen) {
+    return { percent: (splitScreen.gameplayOnTop ? 1 - FACECAM_SHARE : FACECAM_SHARE) * 100, offset: -50, an: 5 };
+  }
+  return TITLE_PLACEMENT[position];
+}
 
 export const WATERMARK_POSITIONS = [
   "bottom-right",
