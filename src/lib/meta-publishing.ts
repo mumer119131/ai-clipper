@@ -51,6 +51,7 @@ export async function processDueMetaReel() {
   const claimed = await db.metaReelPost.updateMany({ where: { id: post.id, status: post.status, nextAttempt: post.nextAttempt }, data: { nextAttempt: lease } });
   if (!claimed.count) return true;
   const save = (data: Parameters<typeof db.metaReelPost.update>[0]["data"]) => db.metaReelPost.update({ where: { id: post.id }, data });
+  let publishingNow = false;
   try {
     const clip = post.clip;
     const account = await db.metaAccount.findUnique({ where: { id: clip.video.creatorChannelId } });
@@ -125,6 +126,7 @@ export async function processDueMetaReel() {
       return true;
     }
     await save({ status: "publishing", publishAttempted: true, progress: 0.9, phaseStartedAt: new Date() });
+    publishingNow = true;
     if (post.platform === "instagram") {
       const result = await metaRequest<{ id: string }>(`${destination}/media_publish`, token, { creation_id: post.remoteId }, "POST");
       if (!/^\d+$/.test(result.id)) throw new Error("Meta did not confirm the published media ID. Use Check status.");
@@ -143,7 +145,7 @@ export async function processDueMetaReel() {
   } catch (error) {
     // An explicit auth/permission/rate-limit rejection confirms no publication.
     // A timeout or unknown response keeps the publish lock for reconciliation.
-    const rejected = error instanceof MetaApiError && [4, 10, 17, 32, 190, 200, 299, 613, 80001].includes(error.code);
+    const rejected = publishingNow && error instanceof MetaApiError && [4, 10, 17, 32, 190, 200, 299, 613, 80001].includes(error.code);
     await save({ status: "attention", ...(rejected ? { publishAttempted: false } : {}),
       error: error instanceof Error ? error.message : "Meta publishing failed. Review this post in Exports." });
   }

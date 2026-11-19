@@ -37,7 +37,7 @@ try {
  const {PATCH,POST}=await jiti.import(path.join(root,'src/app/api/clips/[id]/meta/route.ts'));
  const {rerenderClip,setClipBounds}=await jiti.import(path.join(root,'src/app/videos/[id]/actions.ts'));
  await db.creatorChannel.createMany({data:[{id:'one',name:'One'},{id:'two',name:'Two'}]});
- let next=1000, publishedCalls=0, uploaded=0, losePublishResponse=false, rejectPublish=false;
+ let next=1000, publishedCalls=0, uploaded=0, losePublishResponse=false, rejectPublish=false, rejectStatus=false;
  const sessions=new Map();
  const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json'}});
  globalThis.fetch=async(raw,options={})=>{
@@ -63,6 +63,7 @@ try {
    return body.has('creation_id')?json({id:'9999'}):json({success:true});
   }
   if(url.searchParams.get('fields')==='permalink')return json({permalink:'https://www.instagram.com/reel/fixture/'});
+  if(rejectStatus){rejectStatus=false;return json({error:{code:190}},400);}
   const session=sessions.get(url.pathname.split('/').at(-1));assert(session,`Unexpected mock request ${url}`);
   return url.searchParams.get('fields')==='status_code'?json({status_code:session.published?'PUBLISHED':'FINISHED'}):json({status:{video_status:'processing',processing_phase:{status:'not_started'},publishing_phase:{publish_status:session.published?'published':'draft'},uploading_phase:{status:'completed'}}});
  };
@@ -118,6 +119,7 @@ try {
  await assert.rejects(queueMetaReel(ambiguous.id,input('instagram')),/already/);
  const patch=(id,platform,action)=>PATCH(new Request('http://localhost/api',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({platform,action})}),{params:Promise.resolve({id})});
  assert.equal((await patch(ambiguous.id,'instagram','cancel')).status,409);
+ assert.equal((await patch(ambiguous.id,'instagram','check')).status,200);rejectStatus=true;post=await due(post.id);assert.equal(post.status,'attention');assert.equal(post.publishAttempted,true);await assert.rejects(queueMetaReel(ambiguous.id,input('instagram')),/already/);
  assert.equal((await patch(ambiguous.id,'instagram','check')).status,200);post=await due(post.id);assert.equal(post.status,'published');assert.equal(publishedCalls,3);
  const denied=await clip();await queueMetaReel(denied.id,input('instagram'));post=await row(denied.id,'instagram');await due(post.id);rejectPublish=true;post=await due(post.id);assert.equal(post.status,'attention');assert.equal(post.publishAttempted,false);assert.match(post.error,/Reconnect/);await queueMetaReel(denied.id,input('instagram'));assert.equal((await row(denied.id,'instagram')).status,'queued');await patch(denied.id,'instagram','cancel');
  const scheduled=await clip();await queueMetaReel(scheduled.id,{...input('facebook'),scheduledAt:new Date(Date.now()+3600000)});assert.equal(await processDueMetaReel(),false);assert.equal((await patch(scheduled.id,'facebook','cancel')).status,200);
