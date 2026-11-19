@@ -11,6 +11,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const { held } = await searchParams;
   const clips = await db.clip.findMany({
     where: { video: { creatorChannelId: active.id }, status: "done",
+      OR: [{ youtubeId: null }, { tiktokStatus: "scheduled" }, { qualityStatus: { in: ["review", "failed", "rejected"] } }],
       qualityStatus: { in: held === "1" ? ["rejected"] : ["pending", "review", "failed"] } },
     orderBy: { updatedAt: "desc" },
     select: { id: true, title: true, videoId: true, renderVersion: true, qualityStatus: true, qualityReport: true },
