@@ -75,6 +75,9 @@ export async function setClipBounds(
     Math.abs(safeStart - clip.start) > 0.05 || Math.abs(safeEnd - clip.end) > 0.05;
 
   if (boundsChanged) {
+    if (await db.metaReelPost.count({ where: { clipId, status: { in: ["queued", "initializing", "uploading", "processing", "publishing"] } } })) {
+      return { ok: false, message: "Cancel the Meta schedule or wait for its upload before editing this clip." };
+    }
     if (["scheduled", "submitting", "submitted"].includes(clip.tiktokStatus ?? "")) {
       return { ok: false, message: "Cancel the TikTok schedule or wait for its upload before editing this clip." };
     }
@@ -116,10 +119,11 @@ async function queueFinalize(tx: Prisma.TransactionClient, videoId: string, rere
     const updated = await tx.clip.updateMany({
       where: { id, status: "done", NOT: { youtubeUpload: { is: { OR: [{ status: "uploading" }, { session: { not: null } }] } } },
         OR: [{ tiktokStatus: null }, { tiktokStatus: { notIn: ["scheduled", "submitting", "submitted"] } }],
+        metaPosts: { none: { status: { in: ["queued", "initializing", "uploading", "processing", "publishing"] } } },
       },
       data: { status: "approved", ...style },
     });
-    if (updated.count === 0) return { ok: false, message: "Cancel any TikTok schedule or wait for the clip's render or upload before re-rendering." };
+    if (updated.count === 0) return { ok: false, message: "Cancel queued social posts or wait for the clip's render or upload before re-rendering." };
     if (active) return { ok: true, message: "Re-render queued. You can keep using the current export." };
   }
   const approved = await tx.clip.count({ where: { videoId, status: { in: ["approved", "rendering"] } } });

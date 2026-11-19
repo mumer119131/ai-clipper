@@ -30,6 +30,8 @@ import { rerenderClip, retryJob, saveProjectRenderStyle, saveReviewClipStyle } f
 import { ReviewPanel } from "./review-panel";
 import { PublishDialog } from "./publish-dialog";
 import { TiktokDialog } from "./tiktok-dialog";
+import { MetaReels } from "./meta-reels";
+import type { MetaDestination } from "@/app/settings/meta-connect";
 import { ClipEditDialog } from "./clip-edit-dialog";
 import { ManualFinder } from "./manual-finder";
 import { YoutubeQueue } from "./youtube-queue";
@@ -69,6 +71,7 @@ type ClipData = {
   end: number;
   status: string;
   qualityStatus: string;
+  metaPosts: VideoPayload["clips"][number]["metaPosts"];
   hasFile: boolean;
   hasRawFile: boolean;
   downloadProgress: ClipDownloadProgress | null;
@@ -219,6 +222,7 @@ export function PipelineView({
   youtubeConnected,
   youtubeSchedule,
   tiktokConnected,
+  metaDestination,
   musicTracks,
   manualDestinations,
 }: {
@@ -228,6 +232,7 @@ export function PipelineView({
   youtubeConnected: boolean;
   youtubeSchedule: { channelId: string; channelTitle: string | null } | null;
   tiktokConnected: boolean;
+  metaDestination: MetaDestination | null;
   musicTracks: string[];
   manualDestinations: { instagramUrl: string | null; facebookUrl: string | null };
 }) {
@@ -239,6 +244,7 @@ export function PipelineView({
   const [editProjectStyle, setEditProjectStyle] = useState(false);
   const [mediaTab, setMediaTab] = useState<"downloads" | "exports" | null>(null);
   const active = data.job?.status === "queued" || data.job?.status === "running";
+  const metaPending = data.clips.some((clip) => clip.metaPosts.some((post) => ["queued", "initializing", "uploading", "processing", "publishing"].includes(post.status)));
   const youtubePending = !data.video.publishingPaused && data.clips.some((clip) =>
     ["pending", "uploading", "checking"].includes(clip.youtubeUpload?.status ?? ""));
   const tiktokPending = data.clips.some((clip) =>
@@ -255,10 +261,10 @@ export function PipelineView({
   }, [videoId]);
 
   useEffect(() => {
-    if (!active && !youtubePending) return;
+    if (!active && !youtubePending && !metaPending) return;
     const timer = setInterval(refresh, active ? 2000 : 5000);
     return () => clearInterval(timer);
-  }, [active, youtubePending, refresh]);
+  }, [active, youtubePending, metaPending, refresh]);
 
   useEffect(() => {
     if (!tiktokPending) return;
@@ -659,6 +665,8 @@ export function PipelineView({
                             </Button>
                           </div>
                         ) : null}
+                      <MetaReels clipId={clip.id} caption={[clip.title, clip.hashtags.map((h) => `#${h}`).join(" ")].filter(Boolean).join("\n\n")}
+                        destination={metaDestination} posts={clip.metaPosts} onChanged={refresh} />
                     </CardContent>
                   </Card>
                 );

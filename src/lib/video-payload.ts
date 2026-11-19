@@ -19,7 +19,8 @@ export async function buildVideoPayload(videoId: string) {
       jobs: { orderBy: { createdAt: "desc" }, take: 1 },
       clips: {
         orderBy: { score: "desc" },
-        include: { youtubeUpload: { select: { status: true, error: true, slot: true, videoId: true, session: true, mode: true, nextAttempt: true } } },
+        include: { youtubeUpload: { select: { status: true, error: true, slot: true, videoId: true, session: true, mode: true, nextAttempt: true } },
+          metaPosts: { select: { platform: true, status: true, destinationName: true, error: true, progress: true, scheduledAt: true, publishedUrl: true, publishAttempted: true, remoteId: true } } },
       },
       transcripts: { take: 1 },
       creatorChannel: { select: { contentContext: true } },
@@ -80,6 +81,7 @@ export async function buildVideoPayload(videoId: string) {
       end: c.end,
       status: c.status,
       qualityStatus: c.qualityStatus,
+      metaPosts: c.metaPosts.map(({ remoteId, ...post }) => ({ ...post, hasRemote: Boolean(remoteId), scheduledAt: post.scheduledAt.toISOString() })),
       hasFile: Boolean(c.filePath),
       hasRawFile: Boolean(c.rawPath || (c.filePath && !isRenderedPath(c.filePath))),
       downloadProgress: job?.status === "running" ? clipDownloadProgress.get(c.id) ?? null : null,

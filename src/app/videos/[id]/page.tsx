@@ -10,6 +10,7 @@ import { getConnectedAccount } from "@/lib/youtube";
 import { getConnectedAccount as getTiktokAccount } from "@/lib/tiktok";
 import { ArrowLeft, ExternalLink, Film } from "lucide-react";
 import { PipelineView } from "./pipeline-view";
+import { metaConnection } from "@/lib/meta";
 
 export const dynamic = "force-dynamic";
 
@@ -21,8 +22,9 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
     listMusicTracks(),
   ]);
   if (!video || !initial) notFound();
-  const [youtubeAccount, tiktokConnected] = await Promise.all([
+  const [youtubeAccount, tiktokConnected, meta] = await Promise.all([
     getConnectedAccount(video.creatorChannelId), getTiktokAccount(video.creatorChannelId).then(Boolean),
+    metaConnection(video.creatorChannelId),
   ]);
   const sourceUrl = isYoutubeUrl(video.url) ? video.url : null;
 
@@ -71,6 +73,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
           ? { channelId: youtubeAccount.channelId, channelTitle: youtubeAccount.channelTitle }
           : null}
         tiktokConnected={tiktokConnected}
+        metaDestination={meta.account}
         musicTracks={musicTracks}
         manualDestinations={video.creatorChannel}
       />

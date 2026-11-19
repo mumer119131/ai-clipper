@@ -153,6 +153,57 @@ Watch reports use a common 28-day window ending two days before the sync.
 Missing reports appear as unavailable. The leading opening can be saved to the
 selected channel's Autopilot preset using the button in Results.
 
+## Facebook and Instagram Reels
+
+Each creator channel can connect a Facebook Page and its linked professional
+Instagram account in **Settings → Publishing → Facebook & Instagram Reels**.
+Choose the Page explicitly after signing in. Each export then offers **Post to
+Facebook** and **Post to Instagram**, with an editable caption, preview, optional
+PKT upload time, and AI-content disclosure. Uploads run in the background and
+require quality approval. Scheduled uploads require the server to stay running;
+Meta processing can delay publication. Autopilot currently schedules YouTube;
+Meta posts are individually approved from Exports.
+
+Set up Meta once for this installation:
+
+1. Create a business app at [Meta for Developers](https://developers.facebook.com/).
+   Add **Facebook Login for Business** and the Instagram API with Facebook Login.
+2. Create a login configuration using **User access tokens**, and request
+   `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`,
+   `instagram_basic`, and `instagram_content_publish`. Enable these permissions
+   in the app dashboard. Copy the app ID, app secret, and configuration ID.
+3. Set `META_APP_ID`, `META_APP_SECRET`, and `META_LOGIN_CONFIG_ID` in `.env`.
+   Set `META_APP_URL` to an HTTPS origin that forwards **only** `/api/meta/auth`
+   and `/api/meta/callback` to this server. Keep `APP_URL` as the private browser
+   URL. This app has no internet-facing user authentication; keep other routes
+   private. Meta returns the browser to the private Settings page after login.
+4. Add the exact `<META_APP_URL>/api/meta/callback` under **Valid OAuth Redirect
+   URIs** in Facebook Login settings, and add that domain to the app configuration.
+5. Give your Facebook user a role on the development app and access to create
+   content on the intended Page. Link a Business or Creator Instagram account
+   to that Page. In development mode, test using app-role accounts; serving
+   external users requires Meta App Review and Advanced Access.
+6. Restart AI Clipper, select a creator channel, connect Meta, grant the intended
+   assets, and choose the Page. Repeat for other creator channels using the same
+   app credentials and the appropriate Pages.
+
+Page tokens and pending Page choices are encrypted. Reconnect if permissions or
+access expire. Uploads use local binary files, so exported media does not need
+a public URL. Facebook exports are limited to 3–90 seconds including intros;
+Instagram exports are limited to 3–900 seconds and 300 MB. The app does not post to
+personal Facebook profiles or personal Instagram accounts.
+
+Export cards show queued, uploading, processing, published, or needs-attention
+states. Cancel a queued post to edit its export. Interrupted uploads can be
+retried; **Check status** rechecks an existing Meta submission. Once publication
+has been attempted, the app never sends another publish request for that row
+automatically, avoiding duplicate posts after a lost response. Inspect the Meta
+account if publication remains unconfirmed.
+
+Platform references: [Facebook Reels publishing](https://developers.facebook.com/documentation/video-api/guides/reels-publishing),
+[Instagram publishing](https://developers.facebook.com/documentation/instagram-platform/content-publishing),
+[Facebook Login for Business](https://developers.facebook.com/documentation/facebook-login/facebook-login-for-business).
+
 ## Environment variables
 
 | Variable       | Purpose                                             |

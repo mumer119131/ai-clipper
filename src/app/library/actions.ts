@@ -25,6 +25,7 @@ export async function deleteLibraryProject(id: string) {
               { id: { in: [...manualYoutubeUploads] } },
               { tiktokStatus: { in: ["submitting", "submitted"] } },
               { youtubeUpload: { is: { status: "uploading" } } },
+              { metaPosts: { some: { status: { in: ["initializing", "uploading", "processing", "publishing"] } } } },
             ],
           },
         },

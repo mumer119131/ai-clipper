@@ -12,24 +12,27 @@ import { AudioLines, CheckCircle2, MonitorPlay, XCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCreatorChannels } from "@/lib/creator-channels";
 import { ChannelSettings } from "./channel-settings";
+import { isMetaConfigured, metaConnection } from "@/lib/meta";
+import { MetaConnect } from "./meta-connect";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ youtube?: string; tiktok?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ youtube?: string; tiktok?: string; meta?: string }> }) {
   const { active } = await getCreatorChannels();
-  const [providers, checks, ytAccount, ttAccount, query] = await Promise.all([
+  const [providers, checks, ytAccount, ttAccount, query, meta] = await Promise.all([
     db.aiProvider.findMany({ orderBy: { createdAt: "asc" } }),
     runSystemChecks(),
     getConnectedAccount(active.id),
     getTiktokAccount(active.id),
     searchParams,
+    metaConnection(active.id),
   ]);
   const ytConfigured = isYoutubeConfigured();
   const ttConfigured = isTiktokConfigured();
 
   // Never send encrypted keys to the client — only whether one exists
   const safeProviders = providers.map(({ apiKey, ...p }) => ({ ...p, hasKey: Boolean(apiKey) }));
-  const oauthStatus = query.youtube ?? query.tiktok;
+  const oauthStatus = query.youtube ?? query.tiktok ?? query.meta;
 
   return (
     <div className="workspace-page">
@@ -46,7 +49,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <h2 id="publishing-settings" className="text-xl font-semibold tracking-tight">Publishing for {active.name}</h2>
         {oauthStatus === "already-linked" && <p role="alert" className="text-sm text-destructive">This account is connected to another creator channel.</p>}
         {oauthStatus && !["connected", "already-linked"].includes(oauthStatus) && (
-          <p role="status" className="text-sm text-muted-foreground">The connection wasn’t completed. Start again from this channel.</p>
+          <p role="status" className="text-sm text-muted-foreground">{query.meta === "failed"
+            ? "Meta could not complete the connection. Check the login configuration permissions, your app role, and access to create content on the selected Page, then reconnect."
+            : "The connection wasn’t completed. Start again from this channel."}</p>
         )}
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="rounded-2xl border border-border ring-0 [--card-spacing:--spacing(5)]">
@@ -82,6 +87,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </CardContent>
           </Card>
         </div>
+        <Card className="rounded-2xl border border-border ring-0 [--card-spacing:--spacing(5)]">
+          <CardHeader>
+            <CardTitle>Facebook & Instagram Reels</CardTitle>
+            <CardDescription>Connect through Meta, then upload or schedule finished exports from a project.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <MetaConnect key={`${active.id}-${meta.account?.pageId ?? "none"}`} channelId={active.id} configured={isMetaConfigured()} account={meta.account} pages={meta.pages} />
+          </CardContent>
+        </Card>
       </section>
 
       <div className="mt-8"><ProvidersManager providers={safeProviders} /></div>

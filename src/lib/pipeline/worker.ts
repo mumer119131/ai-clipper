@@ -4,6 +4,7 @@ import { processYoutubeUpload } from "./youtube-upload";
 import { processDueTiktokPost } from "@/lib/tiktok-publishing";
 import { processQualityReview } from "@/lib/quality-review";
 import { processYoutubeMetrics } from "@/lib/youtube-metrics";
+import { processDueMetaReel, recoverMetaReels } from "@/lib/meta-publishing";
 
 const globalState = globalThis as unknown as { __aiClipperWorker?: boolean };
 
@@ -30,6 +31,13 @@ export function startWorker(): void {
   }
   void pollPublishing("YouTube", processYoutubeUpload);
   void pollPublishing("TikTok", processDueTiktokPost);
+  void (async () => {
+    for (;;) {
+      try { await recoverMetaReels(); break; }
+      catch { await sleep(5000); }
+    }
+    await pollPublishing("Meta Reels", processDueMetaReel);
+  })();
   void pollPublishing("Quality review", processQualityReview);
   void pollPublishing("YouTube results", processYoutubeMetrics);
 

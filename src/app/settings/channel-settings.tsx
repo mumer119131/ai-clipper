@@ -62,7 +62,7 @@ export function ChannelSettings({ channel }: { channel: Channel }) {
             <Label htmlFor="creator-facebook">Facebook Page link</Label>
             <Input id="creator-facebook" name="facebook" type="url" maxLength={300} defaultValue={creating ? "" : channel.facebookUrl ?? ""} className="h-11" />
           </div>
-          <p className="text-xs text-muted-foreground sm:col-span-2">Open these profiles from a project when publishing reels manually.</p>
+          <p className="text-xs text-muted-foreground sm:col-span-2">Optional profile shortcuts. Connect publishing accounts below to upload Reels directly.</p>
           <div className="grid gap-2 sm:col-span-2">
             <Label htmlFor="creator-context">AI content context <span className="font-normal text-muted-foreground">(optional)</span></Label>
             <textarea id="creator-context" name="contentContext" rows={3} maxLength={MAX_CONTENT_CONTEXT}

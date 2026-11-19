@@ -34,7 +34,7 @@ export async function processQualityReview() {
   if (await db.job.count({ where: { status: "running" } })) return false;
   const clip = await db.clip.findFirst({
     where: { status: "done", qualityStatus: "pending", filePath: { contains: "renders" },
-      OR: [{ youtubeId: null }, { tiktokStatus: "scheduled" }] },
+      OR: [{ youtubeId: null }, { tiktokStatus: "scheduled" }, { metaPosts: { some: { status: "queued" } } }] },
     orderBy: { updatedAt: "asc" }, select: { id: true },
   });
   if (!clip) return false;

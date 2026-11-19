@@ -6,9 +6,14 @@ import { db } from "@/lib/db";
 import { ACTIVE_CHANNEL_COOKIE, activeChannelCookieOptions, getCreatorChannels } from "@/lib/creator-channels";
 
 const base = process.env.APP_URL ?? "http://localhost:3000";
-type Platform = "youtube" | "tiktok";
+type Platform = "youtube" | "tiktok" | "meta";
+
+function oauthBase(platform: Platform) {
+  return platform === "meta" ? process.env.META_APP_URL || base : base;
+}
 
 function statusRedirect(platform: Platform, status: string) {
+  // Meta's HTTPS origin only needs the OAuth routes; return to the private UI.
   return NextResponse.redirect(new URL(`/settings?${platform}=${status}#publishing-settings`, base));
 }
 
@@ -28,9 +33,11 @@ export async function startPublisherOAuth(
   // On a different host the OAuth callback cannot read this origin's cookies.
   // Next.js can reconstruct req.url with the internal listening hostname.
   // The Host header keeps the browser-facing host and port through SSH tunnels.
-  const canonical = new URL(`/api/${platform}/auth`, base);
+  const canonical = new URL(`/api/${platform}/auth`, oauthBase(platform));
   const incomingHost = req.headers.get("host")?.toLowerCase() ?? new URL(req.url).host;
-  if (canonical.host !== incomingHost) {
+  // Meta's private connect route already issued a signed canonical redirect.
+  // Its public proxy may rewrite Host; redirecting again would loop there.
+  if (platform !== "meta" && canonical.host !== incomingHost) {
     canonical.searchParams.set("channel", channel.id);
     if (platform === "youtube" && new URL(req.url).searchParams.get("analytics") === "1") {
       canonical.searchParams.set("analytics", "1");
@@ -41,13 +48,14 @@ export async function startPublisherOAuth(
   const verifier = randomBytes(32).toString("hex");
   const res = NextResponse.redirect(authorize(state, verifier));
   res.cookies.set(stateCookie(platform, state), JSON.stringify({ channelId: channel.id, verifier }), {
-    ...activeChannelCookieOptions, maxAge: 600, secure: new URL(base).protocol === "https:",
+    ...activeChannelCookieOptions, maxAge: 600, secure: new URL(oauthBase(platform)).protocol === "https:",
   });
   return res;
 }
 
 export async function finishPublisherOAuth(
   req: Request, platform: Platform, connect: (code: string, channelId: string, verifier: string) => Promise<void>,
+  connectedRedirect?: (channelId: string) => string,
 ) {
   const params = new URL(req.url).searchParams;
   const state = params.get("state");
@@ -71,7 +79,7 @@ export async function finishPublisherOAuth(
       status = (error as { code?: string } | null)?.code === "P2002" ? "already-linked" : "failed";
     }
   }
-  const res = statusRedirect(platform, status);
+  const res = channelId && connectedRedirect ? NextResponse.redirect(connectedRedirect(channelId)) : statusRedirect(platform, status);
   res.cookies.delete(name);
   if (channelId) res.cookies.set(ACTIVE_CHANNEL_COOKIE, channelId, activeChannelCookieOptions);
   return res;

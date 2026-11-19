@@ -117,6 +117,7 @@ model Clip {
 
   video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
   youtubeUpload YoutubeUpload?
+  metaPosts MetaReelPost[]
 
   @@index([tiktokStatus, tiktokScheduledAt])
 }
@@ -162,6 +163,50 @@ model TiktokAccount {
   displayName  String?
   connectedAt  DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+model MetaAccount {
+  id String @id // creator workspace ID
+  pageId String @unique
+  pageName String
+  accessToken String // encrypted Page token
+  instagramId String? @unique
+  instagramUsername String?
+  connectedAt DateTime @default(now())
+}
+
+model MetaConnectionGrant {
+  id String @id // creator workspace ID
+  pages String // encrypted eligible Pages and their tokens; never sent to clients
+  expiresAt DateTime
+}
+
+model MetaReelPost {
+  id String @id @default(cuid())
+  clipId String
+  platform String // facebook | instagram
+  destinationId String
+  destinationName String
+  caption String
+  aiGenerated Boolean @default(false)
+  renderVersion String?
+  status String @default("queued") // queued | initializing | uploading | processing | publishing | published | attention | cancelled
+  remoteId String?
+  uploadUrl String?
+  publishAttempted Boolean @default(false)
+  publishedId String?
+  publishedUrl String?
+  progress Float @default(0)
+  error String?
+  scheduledAt DateTime @default(now())
+  nextAttempt DateTime @default(now())
+  phaseStartedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  clip Clip @relation(fields: [clipId], references: [id], onDelete: Cascade)
+
+  @@unique([clipId, platform])
+  @@index([status, nextAttempt])
 }
 
 model AiProvider {
