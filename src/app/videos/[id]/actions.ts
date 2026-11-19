@@ -137,7 +137,8 @@ async function queueFinalize(tx: Prisma.TransactionClient, videoId: string, rere
   return { ok: true, message: `Rendering ${approved} clip(s)…` };
 }
 
-export async function scheduleYoutubeExports(videoId: string, channelId: string, clipIds: string[]) {
+export async function scheduleYoutubeExports(videoId: string, channelId: string, clipIds: string[], mode: "scheduled" | "public" = "scheduled") {
+  if (!["scheduled", "public"].includes(mode) || !Array.isArray(clipIds) || clipIds.length > 500) return { ok: false, message: "Invalid publishing batch." };
   if (deletingProjects.has(videoId)) return { ok: false, message: "This project is being deleted." };
 
   const locked: string[] = [];
@@ -149,7 +150,7 @@ export async function scheduleYoutubeExports(videoId: string, channelId: string,
           publishingPaused: true,
           creatorChannelId: true,
           clips: {
-            where: { id: { in: clipIds }, status: "done", youtubeUpload: { is: null } },
+            where: { id: { in: clipIds }, status: "done", qualityStatus: { in: ["passed", "approved"] }, youtubeUpload: { is: null } },
             orderBy: [{ score: "desc" }, { start: "asc" }, { id: "asc" }],
             select: {
               id: true, status: true, filePath: true, youtubeId: true, youtubeUrl: true, scheduledAt: true,
@@ -177,17 +178,17 @@ export async function scheduleYoutubeExports(videoId: string, channelId: string,
       const { slots, madeForKids } = readAutopilot(account.autopilotPreset);
       const settings: YoutubeScheduleSettings = { slots, madeForKids };
       const scheduleSettings = JSON.stringify(settings);
-      const available = await availableYoutubeSlots(tx, video.creatorChannelId, channelId, slots);
-      if (available.length < locked.length) {
+      const available = mode === "scheduled" ? await availableYoutubeSlots(tx, video.creatorChannelId, channelId, slots) : [];
+      if (mode === "scheduled" && available.length < locked.length) {
         return { ok: false, message: "There aren’t enough free posting times in the next 90 days for this batch." };
       }
       const { count } = await tx.youtubeUpload.createMany({
         data: locked.map((clipId, index) => ({
-          clipId, channelId, mode: "scheduled", slot: available[index], scheduleSettings,
+          clipId, channelId, mode, slot: mode === "scheduled" ? available[index] : null, scheduleSettings,
         })),
       });
       const clips = count === 1 ? "clip" : "clips";
-      return { ok: true, message: `Queued ${count} ${clips} for YouTube.${video.publishingPaused ? " Resume uploads in the YouTube queue when ready." : ""}` };
+      return { ok: true, count, message: `Queued ${count} ${clips} for YouTube.${video.publishingPaused ? " Resume uploads in the YouTube queue when ready." : ""}` };
     });
     if (result.ok) revalidatePath(`/videos/${videoId}`);
     return result;
@@ -198,7 +199,7 @@ export async function scheduleYoutubeExports(videoId: string, channelId: string,
 
 export async function setYoutubeUploadsPaused(videoId: string, paused: boolean) {
   await db.video.updateMany({
-    where: { id: videoId, OR: [{ autopilot: { not: null } }, { clips: { some: { youtubeUpload: { isNot: null } } } }] },
+    where: { id: videoId, OR: [{ autopilot: { not: null } }, { clips: { some: { youtubeUpload: { isNot: null } } } }, { clips: { some: { metaPosts: { some: {} } } } }] },
     data: { publishingPaused: paused },
   });
   revalidatePath(`/videos/${videoId}`);
@@ -402,7 +403,7 @@ export async function prepareClipMetadata(
 ): Promise<{ title: string; description: string; generated: boolean }> {
   const clip = await db.clip.findUnique({
     where: { id: clipId },
-    include: { video: { include: { transcripts: { take: 1 }, creatorChannel: { select: { contentContext: true } } } } },
+    include: { video: { include: { transcripts: { take: 1 }, creatorChannel: { select: { contentContext: true, streamerName: true } } } } },
   });
   if (!clip) return { title: "", description: "", generated: false };
 
@@ -431,7 +432,7 @@ export async function prepareClipMetadata(
     const meta = await generateYoutubeMeta({
       model: modelFor(provider),
       local: provider.kind === "ollama",
-      context: { ...clip.video, contentContext: clip.video.creatorChannel.contentContext },
+      context: { ...clip.video, contentContext: clip.video.creatorChannel.contentContext, streamerName: parseSettings(clip.video.settings).streamerName || clip.video.creatorChannel.streamerName },
       clipTitle: clip.title,
       hook: clip.hook,
       reason: clip.reason,

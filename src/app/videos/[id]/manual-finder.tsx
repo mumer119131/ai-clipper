@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ClipboardCheck, Copy, Loader2, Scissors, Sparkles, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { buildClipFinderParts, DEFAULT_PART_CHARS, type ClipFinderInput } from "@/lib/pipeline/manual";
+import { buildClipFinderParts, completeClipFinderPrompt, promptStatistics, DEFAULT_PART_CHARS, type ClipFinderInput } from "@/lib/pipeline/manual";
 import { submitClipFinderOutput } from "./actions";
 
 const STORAGE_KEY = "aiClipperPartChars";
@@ -30,7 +30,7 @@ export function ManualFinder({
   // Remember the user's preferred part size across videos/sessions.
   useEffect(() => {
     const saved = Number(localStorage.getItem(STORAGE_KEY));
-    if (Number.isFinite(saved) && saved >= MIN) setMaxChars(Math.min(MAX, saved));
+    if (Number.isFinite(saved) && saved >= MIN) { const timer = setTimeout(() => setMaxChars(Math.min(MAX, saved)), 0); return () => clearTimeout(timer); }
   }, []);
 
   function updateMaxChars(value: number) {
@@ -44,6 +44,8 @@ export function ManualFinder({
     () => buildClipFinderParts(clipFinder, maxChars),
     [clipFinder, maxChars],
   );
+  const completePrompt = useMemo(() => completeClipFinderPrompt(clipFinder), [clipFinder]);
+  const stats = useMemo(() => promptStatistics(clipFinder), [clipFinder]);
   const multi = parts.length > 1;
 
   async function copyPart(text: string, idx: number) {
@@ -81,6 +83,11 @@ export function ManualFinder({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
+        <section aria-label="Prompt size" className="rounded-xl border border-border bg-background/40 p-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">{[["Estimated input tokens", `~${stats.estimatedTokens.toLocaleString()}`], ["Characters", stats.characters.toLocaleString()], ["Transcript lines", stats.lines.toLocaleString()], ["Suggested context window", stats.recommendedContext ? `${stats.recommendedContext.toLocaleString()}+ tokens` : "Over 1M tokens"]].map(([label, value]) => <div key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-sm font-semibold tabular-nums">{value}</p></div>)}</div>
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Token counts are estimates (characters ÷ 4), not a model-specific tokenizer. Leave at least {stats.outputReserve.toLocaleString()} tokens for the answer plus room for chat history. Context size indicates fit, not model quality; non-English text can use more tokens. Multipart messages still share the same conversation context. Large clip counts may need a bigger output budget.</p>
+          <Button type="button" variant="secondary" className="mt-4" onClick={() => copyPart(completePrompt, -1)}>{copiedIdx === -1 ? <ClipboardCheck aria-hidden /> : <Copy aria-hidden />}{copiedIdx === -1 ? "Copied complete prompt" : "Copy complete prompt"}</Button>
+        </section>
         {/* Part-size control — the transcript is split to fit your AI's input box */}
         <div className="rounded-lg border border-border bg-muted/30 p-3">
           <div className="flex items-center justify-between gap-3">
@@ -139,7 +146,7 @@ export function ManualFinder({
                         Part {i + 1} of {parts.length}
                         {isLast && <span className="text-primary"> · returns the JSON</span>}
                         <span className="ml-1.5 tabular-nums opacity-70">
-                          ({part.length.toLocaleString()} chars)
+                          ({part.length.toLocaleString()} chars · ~{Math.ceil(part.length / 4).toLocaleString()} tokens)
                         </span>
                       </>
                     ) : (
@@ -158,6 +165,7 @@ export function ManualFinder({
                   </Button>
                 </div>
                 <textarea
+                  aria-label={`Prompt part ${i + 1}`}
                   readOnly
                   value={part}
                   onFocus={(e) => e.currentTarget.select()}
@@ -170,8 +178,9 @@ export function ManualFinder({
 
         {/* Step 2: paste the result */}
         <div>
-          <p className="mb-2 text-sm font-medium">2. Paste the AI&apos;s JSON response</p>
+          <label htmlFor="clip-finder-output" className="mb-2 block text-sm font-medium">2. Paste the AI&apos;s JSON response</label>
           <textarea
+            id="clip-finder-output"
             value={output}
             onChange={(e) => setOutput(e.target.value)}
             placeholder='{ "clips": [ { "startIndex": 12, "endIndex": 18, "title": "…", … } ] }'

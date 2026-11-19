@@ -172,7 +172,7 @@ export async function processYoutubeUpload(): Promise<boolean> {
               categoryId: "24",
             },
             status: {
-              privacyStatus: "private",
+              privacyStatus: item.mode === "public" ? "public" : "private",
               selfDeclaredMadeForKids: schedule.madeForKids,
               ...(slot && { publishAt: slot.toISOString() }),
             },
@@ -251,7 +251,7 @@ export async function processYoutubeUpload(): Promise<boolean> {
       : status.privacyStatus !== "private" || Date.parse(status.publishAt ?? "") !== slot.getTime())) {
       throw new UploadError("YouTube has the video but did not confirm its schedule. Check it in YouTube Studio.");
     }
-    if (!slot && status.privacyStatus !== "private") throw new UploadError("YouTube did not confirm the video is private.");
+    if (!slot && status.privacyStatus !== (item.mode === "public" ? "public" : "private")) throw new UploadError(item.mode === "public" ? "YouTube did not confirm public visibility. Check YouTube Studio and any API project publishing restrictions." : "YouTube did not confirm the video is private.");
 
     await db.$transaction(async (tx) => {
       await tx.clip.update({ where: { id: clipId }, data: {

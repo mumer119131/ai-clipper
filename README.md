@@ -242,3 +242,14 @@ Platform references: [Facebook Reels publishing](https://developers.facebook.com
 - Downloading YouTube content is against YouTube's ToS except for your own /
   permitted content. Intended as a personal creator tool.
 - v1 targets finished VODs (including ended live streams), not in-progress live.
+
+
+## Publishing and processing tools
+
+- **Exports → Publish all / Schedule all** opens one destination picker for YouTube, Facebook, and Instagram. Each platform skips clips already posted or queued and only accepts quality-approved finished exports. Publishing now queues public delivery; platform processing and limits can delay it. Scheduling uses the connected channel’s existing daily posting preset (displayed in HKT in the batch dialog).
+- **Publishing queues** summarizes delivery across those three platforms, with a shared pause control. Individual caption editing, cancellation, retries, TikTok, and platform status remain under each export’s **Platform status & custom publishing** section. No upload happens until the user confirms the destination and approves posting.
+- **Library** supports selecting projects or using the filtered view to queue bulk re-renders. Keep current clip styles or apply a saved preset. Active projects and clips with pending social posts are skipped; current export files remain until replacements finish.
+- **Settings → Processing capacity** stores simultaneous clip download limits (1–8) and clip renderer limits (1–4, bounded by available CPU threads). These apply when a batch starts. Per-clip frame workers remain a separate preset/edit setting. Video project jobs stay queued; ready clips render while other clips download.
+- **Find clips with your own AI** includes a standalone **Copy complete prompt** action, per-part and total token estimates, transcript size, and a context-window fit guide. Estimates are based on characters, not a model-specific tokenizer or quality benchmark. Multipart messages still consume the same chat context.
+- Set an optional **default streamer name** on a creator channel, or override it in a project/preset’s generation options. The AI receives it as an identity hint and is instructed to distinguish streamer commentary from game characters, guests, and quoted speech rather than inventing speaker attribution.
+- **Title position → Between panels** centers the title across the facecam/gameplay seam and follows panel swaps. Existing clips need re-rendering to use a newly selected placement.

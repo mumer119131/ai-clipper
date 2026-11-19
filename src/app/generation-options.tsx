@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { useId } from "react";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -32,10 +34,12 @@ export function GenerationOptions({
   editingPreset?: boolean;
   sourceUrl?: string;
 }) {
+  const streamerId = useId();
   const auto = value.clipCount === "auto";
 
   return (
     <div className="mt-5 flex flex-col gap-6">
+      <div className="grid gap-2"><Label htmlFor={streamerId}>Streamer name (optional)</Label><Input id={streamerId} value={value.streamerName} maxLength={100} placeholder="Use the channel default, or enter a streamer" onChange={event => onChange({ ...value, streamerName: event.target.value })} /><p className="text-xs text-muted-foreground">Helps distinguish the streamer from game characters and other voices. Uncertain speakers stay unattributed.</p></div>
       {/* Clip finder mode */}
       <fieldset className="min-w-0">
         <legend className="mb-2.5 text-sm font-medium">How should we find clips?</legend>

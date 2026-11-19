@@ -23,7 +23,7 @@ export async function buildVideoPayload(videoId: string) {
           metaPosts: { select: { platform: true, status: true, destinationName: true, error: true, progress: true, scheduledAt: true, publishedUrl: true, publishAttempted: true, remoteId: true } } },
       },
       transcripts: { take: 1 },
-      creatorChannel: { select: { contentContext: true } },
+      creatorChannel: { select: { contentContext: true, streamerName: true } },
     },
   });
   if (!video) return null;
@@ -42,6 +42,7 @@ export async function buildVideoPayload(videoId: string) {
     job?.stage === "manual" && segments.length > 0
       ? {
           title: video.title,
+          streamerName: settings.streamerName || video.creatorChannel.streamerName,
           channel: video.channel,
           sourceDescription: video.sourceDescription,
           contentContext: video.creatorChannel.contentContext,

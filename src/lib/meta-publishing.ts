@@ -9,7 +9,7 @@ import { deletingProjects } from "@/lib/pipeline/project-activity";
 import { requireQualityApproval } from "@/lib/quality-review";
 
 export async function queueMetaReel(clipId: string, input: {
-  platform: MetaPlatform; destinationId: string; caption: string; aiGenerated: boolean; scheduledAt: Date;
+  platform: MetaPlatform; destinationId: string; caption: string; aiGenerated: boolean; scheduledAt: Date; slotCandidates?: Date[];
 }) {
   const clip = await db.clip.findUnique({ where: { id: clipId }, include: { video: true } });
   if (!clip || clip.status !== "done" || !isRenderedPath(clip.filePath) || !clip.filePath || deletingProjects.has(clip.videoId)) {
@@ -28,8 +28,16 @@ export async function queueMetaReel(clipId: string, input: {
     if (!current || deletingProjects.has(clip.videoId)) throw new Error("The export changed. Review it before posting.");
     const old = await tx.metaReelPost.findUnique({ where: { clipId_platform: { clipId, platform: input.platform } } });
     if (old && (old.publishAttempted || !["cancelled", "attention"].includes(old.status))) throw new Error("This clip already has a Reel queued or published. Check its current status.");
+    let scheduledAt = input.scheduledAt;
+    if (input.slotCandidates) {
+      const occupied = await tx.metaReelPost.findMany({ where: { platform: input.platform, destinationId, status: { not: "cancelled" }, scheduledAt: { in: input.slotCandidates } }, select: { scheduledAt: true } });
+      const taken = new Set(occupied.map(post => post.scheduledAt.getTime()));
+      const free = input.slotCandidates.find(slot => slot.getTime() > Date.now() + 60_000 && !taken.has(slot.getTime()));
+      if (!free) throw new Error("No free posting times remain in the next 90 days.");
+      scheduledAt = free;
+    }
     const data = { destinationId, destinationName: input.platform === "facebook" ? account.pageName : `@${account.instagramUsername || account.instagramId}`,
-      caption: input.caption, aiGenerated: input.aiGenerated, scheduledAt: input.scheduledAt, nextAttempt: input.scheduledAt,
+      caption: input.caption, aiGenerated: input.aiGenerated, scheduledAt, nextAttempt: scheduledAt,
       renderVersion: current.renderVersion, status: "queued", remoteId: null, uploadUrl: null, publishAttempted: false,
       publishedId: null, publishedUrl: null, progress: 0, error: null, phaseStartedAt: new Date() };
     await tx.metaReelPost.upsert({ where: { clipId_platform: { clipId, platform: input.platform } }, create: { clipId, platform: input.platform, ...data }, update: data });

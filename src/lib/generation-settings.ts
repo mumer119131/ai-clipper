@@ -53,6 +53,7 @@ export const WATERMARK_OPACITY_BOUNDS = { min: 0.2, max: 1 } as const;
 
 export type GenerationSettings = {
   presetName: string;
+  streamerName: string;
   /** Desired clip length window in seconds. */
   minLength: number;
   maxLength: number;
@@ -95,6 +96,7 @@ export type GenerationSettings = {
 
 export const DEFAULT_SETTINGS: GenerationSettings = {
   presetName: "",
+  streamerName: "",
   minLength: 30,
   maxLength: 90,
   clipCount: "auto",
@@ -169,6 +171,7 @@ export function parseSettings(json: string | null | undefined, clipLimit = AUTOP
       titleColor: hexColor(raw.titleColor, DEFAULT_SETTINGS.titleColor),
       titleBackground: hexColor(raw.titleBackground, DEFAULT_SETTINGS.titleBackground),
       titleSize: CAPTION_SIZES.includes(raw.titleSize as CaptionSize) ? raw.titleSize! : DEFAULT_SETTINGS.titleSize,
+      streamerName: typeof raw.streamerName === "string" ? raw.streamerName.replace(/\s+/g, " ").trim().slice(0, 100) : "",
       titlePosition: TITLE_POSITIONS.includes(raw.titlePosition as TitlePosition) ? raw.titlePosition! : DEFAULT_SETTINGS.titlePosition,
       titleFont: parseClipFont(raw.titleFont),
       narrationVoice: parseNarrationVoice(raw.narrationVoice),

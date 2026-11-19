@@ -30,7 +30,7 @@ export function renderTranscriptLines(segments: Segment[]): string[] {
 }
 
 /** The task description (everything except the transcript and the JSON spec). */
-function taskInstructions(input: ClipFinderInput): string {
+export function taskInstructions(input: ClipFinderInput): string {
   const { minLength, maxLength, clipCount } = input;
   const countLine =
     clipCount === "auto"
@@ -53,7 +53,7 @@ function taskInstructions(input: ClipFinderInput): string {
 }
 
 /** The strict-JSON output spec the AI must answer with (goes in the last part). */
-function outputSpec(narration: boolean): string {
+export function outputSpec(narration: boolean): string {
   return [
     ...(narration ? [NARRATION_INSTRUCTION] : []),
     `Respond with ONLY a JSON object in exactly this shape — no prose, no markdown fences:`,
@@ -269,4 +269,17 @@ export function parseClipFinderOutput(
     throw new Error("None of the pasted clips were valid. Check the index numbers and try again.");
   }
   return specs.sort((a, b) => b.score - a.score);
+}
+
+/** A standalone single-message prompt, without multipart acknowledgement instructions. */
+export function completeClipFinderPrompt(input: ClipFinderInput): string {
+  return buildClipFinderParts(input, Number.POSITIVE_INFINITY)[0];
+}
+
+export function promptStatistics(input: ClipFinderInput) {
+  const prompt = completeClipFinderPrompt(input);
+  const estimatedTokens = Math.ceil(prompt.length / 4);
+  const outputReserve = 8192;
+  const recommendedContext = [16000, 32000, 64000, 128000, 256000, 1000000].find(size => size >= estimatedTokens + outputReserve) ?? null;
+  return { characters: prompt.length, estimatedTokens, lines: input.lines.length, outputReserve, recommendedContext };
 }

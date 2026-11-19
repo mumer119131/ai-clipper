@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { saveCreatorChannel } from "../channel-actions";
 import { MAX_CONTENT_CONTEXT } from "@/lib/pipeline/editorial-context";
 
-type Channel = { id: string; name: string; instagramUrl: string | null; facebookUrl: string | null; contentContext: string | null };
+type Channel = { id: string; name: string; instagramUrl: string | null; facebookUrl: string | null; contentContext: string | null; streamerName: string | null };
 
 export function ChannelSettings({ channel }: { channel: Channel }) {
   const [creating, setCreating] = useState(false);
@@ -26,6 +26,7 @@ export function ChannelSettings({ channel }: { channel: Channel }) {
           name: String(form.get("name") ?? ""),
           instagramUrl: String(form.get("instagram") ?? ""),
           facebookUrl: String(form.get("facebook") ?? ""),
+          streamerName: String(form.get("streamerName") ?? ""),
           contentContext: String(form.get("contentContext") ?? ""),
         });
         if (!result.ok) { setError(result.message); return; }
@@ -63,6 +64,7 @@ export function ChannelSettings({ channel }: { channel: Channel }) {
             <Input id="creator-facebook" name="facebook" type="url" maxLength={300} defaultValue={creating ? "" : channel.facebookUrl ?? ""} className="h-11" />
           </div>
           <p className="text-xs text-muted-foreground sm:col-span-2">Optional profile shortcuts. Connect publishing accounts below to upload Reels directly.</p>
+          <div className="grid gap-2 sm:col-span-2"><Label htmlFor="creator-streamer">Default streamer name (optional)</Label><Input id="creator-streamer" name="streamerName" maxLength={100} defaultValue={creating ? "" : channel.streamerName ?? ""} placeholder="e.g. IShowSpeed" /><p className="text-xs text-muted-foreground">An identity hint for the AI. Override it for each project or preset when you clip someone else.</p></div>
           <div className="grid gap-2 sm:col-span-2">
             <Label htmlFor="creator-context">AI content context <span className="font-normal text-muted-foreground">(optional)</span></Label>
             <textarea id="creator-context" name="contentContext" rows={3} maxLength={MAX_CONTENT_CONTEXT}

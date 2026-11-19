@@ -5,12 +5,14 @@ import { EmptyProjects } from "@/components/project-list";
 import { buttonVariants } from "@/components/ui/button";
 import { LibraryProjects } from "./library-projects";
 import { getCreatorChannels } from "@/lib/creator-channels";
+import { listGenerationPresets } from "@/lib/generation-presets";
 import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
 export default async function LibraryPage() {
   const { active } = await getCreatorChannels();
+  const presets = await listGenerationPresets();
   const projects = await db.video.findMany({
     where: { creatorChannelId: active.id },
     orderBy: { createdAt: "desc" },
@@ -26,7 +28,7 @@ export default async function LibraryPage() {
         </Link>} />
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5"><h2 className="text-sm font-medium">{projects.length} {projects.length === 1 ? "project" : "projects"}<span className="ml-2 text-muted-foreground">in this channel</span></h2><Link href="/presets" className="inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-primary hover:underline">Manage presets</Link></div>
 
-      {projects.length ? <LibraryProjects key={active.id} projects={projects} /> : <EmptyProjects />}
+      {projects.length ? <LibraryProjects key={active.id} projects={projects} presets={presets} /> : <EmptyProjects />}
     </div>
   );
 }

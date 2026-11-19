@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { Tabs } from "@base-ui/react/tabs";
@@ -35,7 +36,8 @@ import type { MetaDestination } from "@/app/settings/meta-connect";
 import { ClipEditDialog } from "./clip-edit-dialog";
 import { ManualFinder } from "./manual-finder";
 import { YoutubeQueue } from "./youtube-queue";
-import { ScheduleExports } from "./schedule-exports";
+import { PublishingOverview } from "./publishing-overview";
+import { PublishExports } from "./publish-exports";
 import type { VideoPayload } from "@/lib/video-payload";
 import type { RenderStyle } from "@/lib/generation-settings";
 import type { ClipDownloadProgress } from "@/lib/pipeline/download-progress";
@@ -293,7 +295,6 @@ export function PipelineView({
   const doneClips = data.clips.filter(
     (c) => c.hasFile && c.vertical && !["suggested", "rejected"].includes(c.status),
   );
-  const schedulableClipIds = doneClips.filter((clip) => clip.canScheduleYoutube).map((clip) => clip.id);
   const exportClips = currentStage === "export"
     ? data.clips.filter((clip) => ["approved", "rendering", "done", "failed"].includes(clip.status))
     : doneClips;
@@ -432,8 +433,11 @@ export function PipelineView({
           onEditStyle={(id) => setEditClip(reviewClips.find((clip) => clip.id === id) ?? null)}
         />
       )}
-      {(data.video.autopilot || data.clips.some((clip) => clip.youtubeUpload)) && (
-        <YoutubeQueue videoId={videoId} clips={data.clips} paused={data.video.publishingPaused} onChanged={refresh} />
+      {(data.video.autopilot || data.clips.some(clip => clip.youtubeUpload || clip.youtubeUrl || clip.metaPosts.length)) && (
+        <PublishingOverview videoId={videoId} clips={data.clips} paused={data.video.publishingPaused} onChanged={refresh}
+          onExports={() => { setMediaTab("exports"); requestAnimationFrame(() => document.getElementById("exports-heading")?.scrollIntoView({block: "start"})); }}>
+          <YoutubeQueue videoId={videoId} clips={data.clips} paused={data.video.publishingPaused} onChanged={refresh} />
+        </PublishingOverview>
       )}
 
       {(downloadClips.length > 0 || doneClips.length > 0) && (
@@ -472,11 +476,9 @@ export function PipelineView({
           </Tabs.Panel>
           <Tabs.Panel value="exports">
             <div className="mb-4 flex flex-wrap items-center gap-3">
-              <h2 className="text-xl font-semibold tracking-tight">Exports</h2>
+              <h2 id="exports-heading" className="settings-anchor text-xl font-semibold tracking-tight">Exports</h2>
               <span className="text-sm text-muted-foreground">{doneClips.length} ready</span>
-              {youtubeSchedule && (
-                <ScheduleExports videoId={videoId} {...youtubeSchedule} clipIds={schedulableClipIds} onChanged={refresh} />
-              )}
+              <PublishExports videoId={videoId} clipIds={doneClips.map(clip => clip.id)} onChanged={refresh} />
             </div>
             {doneClips.length > 0 && (manualDestinations.instagramUrl || manualDestinations.facebookUrl) && (
               <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -581,6 +583,15 @@ export function PipelineView({
                           </>
                         )}
                       </div>
+                      <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] text-muted-foreground">
+                        {youtubeConnected && <span className="rounded-md border border-border px-2 py-1">YouTube · {clip.youtubeUrl ? "Uploaded" : clip.youtubeUpload ? clip.youtubeUpload.status : "Not queued"}</span>}
+                        {(["facebook", "instagram"] as const).filter(platform => platform === "facebook" ? metaDestination?.pageId : metaDestination?.instagramId).map(platform => <span key={platform} className="rounded-md border border-border px-2 py-1 capitalize">{platform} · {clip.metaPosts.find(post => post.platform === platform)?.status ?? "Not queued"}</span>)}
+                        {!["passed", "approved"].includes(clip.qualityStatus) && <Link href="/review" className="inline-flex min-h-6 items-center rounded-md bg-warning/10 px-2 py-1 text-warning hover:underline">Needs quality review</Link>}
+                      </div>
+                      <PublishExports single videoId={videoId} clipIds={[clip.id]} onChanged={refresh} />
+                      <details className="mt-3 rounded-xl border border-border p-3">
+                        <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-xs font-medium text-muted-foreground">Platform status & custom publishing<span className="text-primary">{clip.metaPosts.filter(p => p.status === "published").length + (clip.youtubeUrl ? 1 : 0)} published</span></summary>
+                        <div className="mt-2 space-y-2">
                       {clip.scheduled && clip.scheduledAt && (
                         <p className="mt-2 flex items-center justify-center gap-1.5 rounded-lg border border-info/40 bg-info/10 py-2 text-xs font-medium text-info">
                           <CalendarClock className="size-3.5" aria-hidden />
@@ -667,6 +678,8 @@ export function PipelineView({
                         ) : null}
                       <MetaReels clipId={clip.id} caption={[clip.title, clip.hashtags.map((h) => `#${h}`).join(" ")].filter(Boolean).join("\n\n")}
                         destination={metaDestination} posts={clip.metaPosts} onChanged={refresh} />
+                        </div>
+                      </details>
                     </CardContent>
                   </Card>
                 );

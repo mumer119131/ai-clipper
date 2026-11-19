@@ -1,7 +1,8 @@
+import { getRuntimeSettings } from "../runtime-settings";
+import { runClipPool } from "./clip-pool";
 import { hasNarration } from "@/lib/opening";
 import type { Clip, Job, Video } from "@prisma/client";
 import { access, rename, rm } from "node:fs/promises";
-import { availableParallelism } from "node:os";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { defaultProvider, modelFor } from "@/lib/ai/providers";
@@ -26,10 +27,6 @@ import type { QualityReport, RenderSnapshot } from "../quality";
 const RENDER_BASE = process.env.INTERNAL_URL ?? `http://localhost:${process.env.PORT ?? 3000}`;
 
 const ANALYSIS_STAGES = new Set(["ingest", "transcript", "highlights"]);
-const configuredDownloads = Number(process.env.DOWNLOAD_CONCURRENCY);
-const DOWNLOAD_CONCURRENCY = Number.isFinite(configuredDownloads) && configuredDownloads >= 1
-  ? Math.min(8, Math.floor(configuredDownloads))
-  : Math.min(3, Math.max(2, Math.floor(availableParallelism() / 2)));
 
 async function update(
   jobId: string,
@@ -115,7 +112,7 @@ async function runAnalysis(job: Job, video: Video): Promise<void> {
 
   const provider = await defaultProvider();
   if (!provider) throw new Error("No AI provider configured. Add one in Settings.");
-  const creatorChannel = await db.creatorChannel.findUnique({ where: { id: video.creatorChannelId }, select: { contentContext: true } });
+  const creatorChannel = await db.creatorChannel.findUnique({ where: { id: video.creatorChannelId }, select: { contentContext: true, streamerName: true } });
   await update(
     jobId,
     { stage: "highlights", progress: 0 },
@@ -126,7 +123,7 @@ async function runAnalysis(job: Job, video: Video): Promise<void> {
     model: modelFor(provider),
     local: provider.kind === "ollama",
     segments,
-    context: { ...video, contentContext: creatorChannel?.contentContext },
+    context: { ...video, contentContext: creatorChannel?.contentContext, streamerName: settings.streamerName || creatorChannel?.streamerName },
     videoDuration: video.duration,
     minLength: settings.minLength,
     maxLength: settings.maxLength,
@@ -182,6 +179,10 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
   const settings = parseSettings(video.settings);
   const autopilot = readAutopilotRun(video.autopilot);
   const segments = await loadSegments(video);
+  const capacity = await getRuntimeSettings();
+  const renderProgress = new Map<string, number>();
+  let progressWrite = Promise.resolve();
+  const batchProgress = () => clips.length ? [...renderProgress.values()].reduce((sum, value) => sum + value, 0) / clips.length : 0;
 
   const clips: Clip[] = await db.clip.findMany({
     where: { videoId: video.id, status: { in: ["approved", "rendering"] } },
@@ -240,7 +241,7 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
     const cs = effectiveClipSettings(settings, clip.settings);
     await update(
       jobId,
-      { stage: "render", progress: index / clips.length },
+      { stage: "render", progress: batchProgress() },
       `Rendering clip ${index + 1}/${clips.length}: "${clip.title}"`,
     );
 
@@ -275,7 +276,6 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
       }
     }
 
-    let progressWrite = Promise.resolve();
     let quality: QualityReport;
     let snapshot: RenderSnapshot;
     try {
@@ -287,15 +287,16 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
         ...renderStyleOptions(cs, clip, segments),
         words,
         cropTrack,
-        concurrency: settings.renderConcurrency,
+        concurrency: cs.renderConcurrency,
         outPath: pendingPath,
         onProgress: (p) => {
           clipDownloadProgress.set(clip.id, {
             stage: "rendering",
             percent: Math.max(0, Math.min(99, Math.floor(p * 100))),
           });
+          renderProgress.set(clip.id, Math.max(renderProgress.get(clip.id) ?? 0, p * 0.98));
           progressWrite = progressWrite
-            .then(() => update(jobId, { progress: (index + p) / clips.length }))
+            .then(() => update(jobId, { progress: batchProgress() }))
             .catch((err) => console.error("[render] progress update failed:", err));
         },
       });
@@ -341,44 +342,27 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
     );
 
     const failures: string[] = [];
-    let nextDownload = 0;
-    let renderIndex = 0;
-    let renderQueue = Promise.resolve();
-
     function recordFailure(clip: Clip, err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       failures.push(`"${clip.title}": ${message}`);
       clipDownloadProgress.set(clip.id, { stage: "failed" });
     }
 
-    async function downloadClips() {
-      while (nextDownload < clips.length) {
-        const clip = clips[nextDownload++];
-        clipDownloadProgress.set(clip.id, { stage: "downloading", percent: null });
-        try {
-          await prepareClip(clip);
-        } catch (err) {
-          recordFailure(clip, err);
-          continue;
-        }
-
-        // Queue in download completion order so a slow cut never blocks a ready one.
-        clipDownloadProgress.set(clip.id, { stage: "waiting-to-render" });
-        renderQueue = renderQueue.then(async () => {
-          clipDownloadProgress.set(clip.id, { stage: "rendering", percent: null });
-          try {
-            await renderPreparedClip(clip, renderIndex++);
-            clipDownloadProgress.delete(clip.id);
-          } catch (err) {
-            recordFailure(clip, err);
-          }
-        });
-      }
-    }
-
+    await update(jobId, {}, `Capacity: ${capacity.downloadConcurrency} simultaneous downloads, ${capacity.renderConcurrency} simultaneous clip renders`);
     try {
-      await Promise.all(Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, clips.length) }, downloadClips));
-      await renderQueue;
+      await runClipPool(clips, capacity.downloadConcurrency, capacity.renderConcurrency, {
+        prepare: async clip => { clipDownloadProgress.set(clip.id, { stage: "downloading", percent: null }); await prepareClip(clip); },
+        ready: clip => { clipDownloadProgress.set(clip.id, { stage: "waiting-to-render" }); },
+        render: async (clip, index) => {
+          clipDownloadProgress.set(clip.id, { stage: "rendering", percent: null });
+          await renderPreparedClip(clip, index);
+          renderProgress.set(clip.id, 1);
+          progressWrite = progressWrite.then(() => update(jobId, { progress: batchProgress() }));
+          clipDownloadProgress.delete(clip.id);
+        },
+        failed: recordFailure,
+      });
+      await progressWrite;
     } finally {
       for (const clip of clips) clipDownloadProgress.delete(clip.id);
     }

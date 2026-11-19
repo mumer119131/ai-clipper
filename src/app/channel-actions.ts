@@ -27,7 +27,7 @@ function profileUrl(input: string, domain: string) {
 }
 
 export async function saveCreatorChannel(id: string | null, data: {
-  name: string; instagramUrl: string; facebookUrl: string; contentContext?: string;
+  name: string; instagramUrl: string; facebookUrl: string; contentContext?: string; streamerName?: string;
 }) {
   const name = data.name.trim();
   if (!name || name.length > 60) return { ok: false, message: "Enter a channel name from 1 to 60 characters." } as const;
@@ -39,7 +39,7 @@ export async function saveCreatorChannel(id: string | null, data: {
   } catch {
     return { ok: false, message: "Enter full Instagram and Facebook profile links starting with https://." } as const;
   }
-  const fields = { name, instagramUrl, facebookUrl, contentContext: compactContext(data.contentContext, MAX_CONTENT_CONTEXT) || null };
+  const fields = { name, streamerName: compactContext(data.streamerName, 100) || null, instagramUrl, facebookUrl, contentContext: compactContext(data.contentContext, MAX_CONTENT_CONTEXT) || null };
   if (id) {
     const { count } = await db.creatorChannel.updateMany({ where: { id }, data: fields });
     if (!count) return { ok: false, message: "Channel no longer exists." } as const;

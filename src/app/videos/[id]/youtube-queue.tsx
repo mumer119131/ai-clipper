@@ -17,7 +17,7 @@ function uploadLabel(upload: NonNullable<Clip["youtubeUpload"]>) {
   switch (upload.status) {
     case "uploading": return "Uploading";
     case "checking": return "Checking YouTube processing";
-    case "done": return upload.slot ? "Schedule confirmed" : "Uploaded privately";
+    case "done": return upload.slot ? "Schedule confirmed" : upload.mode === "public" ? "Published publicly" : "Uploaded privately";
     case "attention": return "Needs attention";
     case "skipped": return "Skipped";
     case "pending":

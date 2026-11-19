@@ -1,3 +1,5 @@
+import { RuntimeSettings } from "./runtime-settings";
+import { getRuntimeSettings, MAX_RENDERERS } from "@/lib/runtime-settings";
 import { PageHeader } from "@/components/page-header";
 import { db } from "@/lib/db";
 import { runSystemChecks } from "@/lib/syscheck";
@@ -20,13 +22,14 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ youtube?: string; tiktok?: string; meta?: string }> }) {
   const { active } = await getCreatorChannels();
-  const [providers, checks, ytAccount, ttAccount, query, meta] = await Promise.all([
+  const [providers, checks, ytAccount, ttAccount, query, meta, runtime] = await Promise.all([
     db.aiProvider.findMany({ orderBy: { createdAt: "asc" } }),
     runSystemChecks(),
     getConnectedAccount(active.id),
     getTiktokAccount(active.id),
     searchParams,
     metaConnection(active.id),
+    getRuntimeSettings(),
   ]);
   const ytConfigured = isYoutubeConfigured();
   const ttConfigured = isTiktokConfigured();
@@ -97,6 +100,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </section>
 
       <div id="ai-providers" className="settings-anchor mt-8"><ProvidersManager providers={safeProviders} /></div>
+
+      <RuntimeSettings initial={runtime} maxRenderers={MAX_RENDERERS} />
 
       <Card id="system-tools" className="settings-anchor mt-8 rounded-2xl border border-border ring-0 [--card-spacing:--spacing(5)]">
         <CardHeader>

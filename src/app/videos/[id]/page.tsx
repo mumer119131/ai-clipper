@@ -70,9 +70,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
         sourceUrl={sourceUrl}
         initial={initial}
         youtubeConnected={Boolean(youtubeAccount?.channelId)}
-        youtubeSchedule={youtubeAccount?.channelId
-          ? { channelId: youtubeAccount.channelId, channelTitle: youtubeAccount.channelTitle }
-          : null}
+        youtubeSchedule={youtubeAccount?.channelId ? { channelId: youtubeAccount.channelId, channelTitle: youtubeAccount.channelTitle } : null}
         tiktokConnected={tiktokConnected}
         metaDestination={meta.account}
         musicTracks={musicTracks}
