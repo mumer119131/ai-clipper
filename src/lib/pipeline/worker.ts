@@ -6,6 +6,9 @@ import { processQualityReview } from "@/lib/quality-review";
 import { processYoutubeMetrics } from "@/lib/youtube-metrics";
 import { processDueMetaReel, recoverMetaReels } from "@/lib/meta-publishing";
 
+import { processReupload, reconcileReuploads } from "@/lib/reuploader/service";
+import { startDiscordBot } from "@/lib/reuploader/discord";
+
 const globalState = globalThis as unknown as { __aiClipperWorker?: boolean };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -29,6 +32,9 @@ export function startWorker(): void {
       }
     }
   }
+  startDiscordBot();
+  void pollPublishing("Reuploader", processReupload);
+  void pollPublishing("Reuploader status", reconcileReuploads);
   void pollPublishing("YouTube", processYoutubeUpload);
   void pollPublishing("TikTok", processDueTiktokPost);
   void (async () => {

@@ -30,6 +30,10 @@ INGEST → TRANSCRIPT → AI HIGHLIGHTS → [your review] → DOWNLOAD → RENDE
    captions and is the fallback when FFmpeg with libass is unavailable. Set
    `RENDER_ENGINE=remotion` to use the full browser effects for every export.
 
+## Discord Reuploader
+
+Send a public YouTube, X, or Instagram video link from Discord or the Reuploader tab. Map Discord channels to creator channels, then review, publish, or schedule complete videos on YouTube, Facebook, and Instagram. Configure the bot and routes in **Settings → Discord**. See [Reuploader setup and recovery](docs/reuploader.md).
+
 ## Stack
 
 - **Next.js 15** (App Router) + Tailwind v4 + shadcn/ui

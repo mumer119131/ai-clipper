@@ -56,7 +56,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     listMusicTracks(),
     listEffects(),
     db.video.findMany({
-      where: { creatorChannelId: active.id },
+      where: { creatorChannelId: active.id, sourceType: "clipper" },
       orderBy: { updatedAt: "desc" },
       take: 3,
       select: { id: true, title: true, channel: true, duration: true, thumbnail: true, status: true, _count: { select: { clips: true } } },
@@ -64,9 +64,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getConnectedAccount(active.id),
     listGenerationPresets(),
     searchParams,
-    db.video.count({ where: { creatorChannelId: active.id } }),
-    db.clip.count({ where: { video: { creatorChannelId: active.id }, status: "done", filePath: { contains: "renders" } } }),
-    db.clip.count({ where: { video: { creatorChannelId: active.id }, status: "done", qualityStatus: { in: ["pending", "review", "failed"] },
+    db.video.count({ where: { creatorChannelId: active.id, sourceType: "clipper" } }),
+    db.clip.count({ where: { video: { creatorChannelId: active.id, sourceType: "clipper" }, status: "done", filePath: { contains: "renders" } } }),
+    db.clip.count({ where: { video: { creatorChannelId: active.id, sourceType: "clipper" }, status: "done", qualityStatus: { in: ["pending", "review", "failed"] },
       OR: [{ youtubeId: null }, { tiktokStatus: "scheduled" }, { qualityStatus: { in: ["review", "failed"] } }] } }),
   ]);
   const selectedPreset = presets.find(({ id }) => id === query.preset);

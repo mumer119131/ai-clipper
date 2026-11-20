@@ -1,3 +1,4 @@
+import { DiscordSettings } from "./discord-settings";
 import { RuntimeSettings } from "./runtime-settings";
 import { getRuntimeSettings, MAX_RENDERERS } from "@/lib/runtime-settings";
 import { PageHeader } from "@/components/page-header";
@@ -21,7 +22,9 @@ import { MetaConnect } from "./meta-connect";
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ youtube?: string; tiktok?: string; meta?: string }> }) {
-  const { active } = await getCreatorChannels();
+  const { active, channels } = await getCreatorChannels();
+  const [discord, routes] = await Promise.all([db.discordSettings.findUnique({ where: { id: "default" } }), db.reuploadRoute.findMany({ orderBy: { name: "asc" } })]);
+  const safeDiscord = discord ? { applicationId: discord.applicationId, guildId: discord.guildId, allowedUsers: discord.allowedUsers, enabled: discord.enabled, status: discord.status, error: discord.error, hasToken: Boolean(discord.token) } : null;
   const [providers, checks, ytAccount, ttAccount, query, meta, runtime] = await Promise.all([
     db.aiProvider.findMany({ orderBy: { createdAt: "asc" } }),
     runSystemChecks(),
@@ -42,7 +45,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     <div className="workspace-page">
       <PageHeader eyebrow={`${active.name} / Studio`} title="Make this studio yours." description="Manage your channel, connect publishing accounts, and choose the tools behind your workflow." />
       <nav aria-label="Settings sections" className="mb-8 flex flex-wrap gap-2">
-        {[["channel-profile", "Channel profile"], ["publishing-settings", "Publishing"], ["ai-providers", "AI providers"], ["system-tools", "System tools"]].map(([id, label]) => <a key={id} href={`#${id}`} className="section-tab rounded-lg border border-border bg-card hover:border-input">{label}</a>)}
+        {[["channel-profile", "Channel profile"], ["publishing-settings", "Publishing"], ["ai-providers", "AI providers"], ["discord-settings", "Discord"], ["system-tools", "System tools"]].map(([id, label]) => <a key={id} href={`#${id}`} className="section-tab rounded-lg border border-border bg-card hover:border-input">{label}</a>)}
       </nav>
       <div id="channel-profile" className="settings-anchor"><ChannelSettings key={active.id} channel={active} /></div>
 
@@ -100,6 +103,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </section>
 
       <div id="ai-providers" className="settings-anchor mt-8"><ProvidersManager providers={safeProviders} /></div>
+
+      <DiscordSettings initial={safeDiscord} routes={routes} channels={channels} activeId={active.id} />
 
       <RuntimeSettings initial={runtime} maxRenderers={MAX_RENDERERS} />
 

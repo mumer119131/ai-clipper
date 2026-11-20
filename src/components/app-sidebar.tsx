@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId, useState, useTransition } from "react";
-import { ChevronDown, FolderOpen, Plus, Settings, SlidersHorizontal, ShieldCheck, ChartNoAxesCombined, MoreHorizontal, ArrowUpRight, Loader2, Layers3 } from "lucide-react";
+import { ChevronDown, FolderOpen, Plus, Settings, SlidersHorizontal, ShieldCheck, ChartNoAxesCombined, MoreHorizontal, Upload, ArrowUpRight, Loader2, Layers3 } from "lucide-react";
 import { switchCreatorChannel } from "@/app/channel-actions";
 import { cn } from "@/lib/utils";
 import { Brand } from "./brand";
@@ -14,6 +14,7 @@ const navItems = [
   { href: "/library", label: "Library", icon: FolderOpen, group: "Workspace" },
   { href: "/review", label: "Quality review", icon: ShieldCheck, group: "Workspace" },
   { href: "/performance", label: "Results", icon: ChartNoAxesCombined, group: "Workspace" },
+  { href: "/reuploader", label: "Reuploader", icon: Upload, group: "Studio" },
   { href: "/presets", label: "Presets", icon: SlidersHorizontal, group: "Studio" },
   { href: "/settings", label: "Settings", icon: Settings, group: "Studio" },
 ];
@@ -64,7 +65,7 @@ export function AppSidebar({ channels, active }: { channels: Channel[]; active: 
     <header className="fixed inset-x-0 top-0 z-30 grid h-16 grid-cols-[auto_minmax(0,1fr)] items-center gap-4 border-b border-border bg-sidebar px-4 md:hidden"><Brand compact /><ChannelSwitcher channels={channels} active={active} mobile /></header>
     <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-1 border-t border-border bg-sidebar px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
       {navItems.filter(item => item.group === "Workspace").map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={isActive(href) ? "page" : undefined} className={cn("mobile-nav-link", isActive(href) && "bg-primary/10 text-primary")}><Icon className="size-[19px]" aria-hidden /><span>{label === "Quality review" ? "Review" : label === "Create clips" ? "Create" : label}</span></Link>)}
-      <button type="button" aria-label="More navigation options" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)} className={cn("mobile-nav-link", ["/presets", "/settings"].includes(pathname) && "bg-primary/10 text-primary")}><MoreHorizontal className="size-[19px]" aria-hidden />More</button>
+      <button type="button" aria-label="More navigation options" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)} className={cn("mobile-nav-link", ["/presets", "/settings", "/reuploader"].includes(pathname) && "bg-primary/10 text-primary")}><MoreHorizontal className="size-[19px]" aria-hidden />More</button>
     </nav>
     <Dialog open={moreOpen} onOpenChange={setMoreOpen}><DialogContent className="sm:max-w-sm"><DialogHeader><DialogTitle>Your studio</DialogTitle><DialogDescription>Manage your presets, channels, and publishing accounts.</DialogDescription></DialogHeader><nav aria-label="Studio navigation" className="space-y-1">{navItems.filter(item => item.group === "Studio").map(({ href, label, icon: Icon }) => <Link key={href} href={href} onClick={() => setMoreOpen(false)} className="sidebar-link"><Icon className="size-5" aria-hidden />{label}<ArrowUpRight className="ml-auto size-4" aria-hidden /></Link>)}<Link href="/settings#channel-profile" onClick={() => setMoreOpen(false)} className="sidebar-link"><Layers3 className="size-5" aria-hidden />Manage channels</Link></nav></DialogContent></Dialog>
   </>;

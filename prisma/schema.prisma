@@ -15,10 +15,14 @@ model CreatorChannel {
   streamerName String?
   contentContext String?
   videos       Video[]
+  reuploadRoutes ReuploadRoute[]
+  reuploads ReuploadJob[]
 }
 
 model Video {
   id        String   @id @default(cuid())
+  sourceType String @default("clipper")
+  reupload ReuploadJob?
   ytId      String
   url       String
   title     String
@@ -226,4 +230,61 @@ model SystemSettings {
   id String @id @default("default")
   downloadConcurrency Int @default(3)
   renderConcurrency Int @default(1)
+}
+
+model DiscordSettings {
+  revision Int @default(0)
+  id String @id @default("default")
+  token String?
+  applicationId String @default("")
+  guildId String @default("")
+  allowedUsers String @default("[]")
+  enabled Boolean @default(false)
+  status String @default("disabled")
+  error String?
+  updatedAt DateTime @updatedAt
+}
+
+model ReuploadRoute {
+  id String @id @default(cuid())
+  name String
+  alias String @unique
+  discordChannelId String @unique
+  creatorChannelId String
+  platforms String
+  delivery String @default("review")
+  enabled Boolean @default(true)
+  creatorChannel CreatorChannel @relation(fields: [creatorChannelId], references: [id])
+  createdAt DateTime @default(now())
+}
+
+model ReuploadJob {
+  id String @id @default(cuid())
+  creatorChannelId String
+  creatorChannel CreatorChannel @relation(fields: [creatorChannelId], references: [id])
+  routeName String
+  sourceUrl String
+  sourcePlatform String
+  dedupeKey String @unique
+  destinations String
+  delivery String
+  status String @default("queued")
+  progress Float @default(0)
+  title String @default("")
+  caption String @default("")
+  error String?
+  results String @default("{}")
+  videoId String? @unique
+  video Video? @relation(fields: [videoId], references: [id], onDelete: SetNull)
+  requestedBy String?
+  interactionId String? @unique
+  discordChannelId String?
+  discordMessageId String?
+  notifiedState String?
+  notifiedAt DateTime?
+  leaseUntil DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([status, createdAt])
+  @@index([creatorChannelId, createdAt])
 }
