@@ -52,11 +52,22 @@ export function metaAuthUrl(state: string) {
 // Keep tokens out of URLs, logs, client props, and API error messages.
 export class MetaApiError extends Error {
   constructor(public code: number, public subcode: number, public retryable: boolean) {
-    super(code === 190 ? "Meta connection expired. Reconnect in Settings." :
+    super(code === 368 ? `Meta temporarily blocked publishing (code 368${subcode ? `/${subcode}` : ""}). Check Facebook account/Page status and wait for the block to lift before retrying.` :
+      code === 190 ? "Meta connection expired. Reconnect in Settings." :
       [10, 200, 299].includes(code) ? "Meta publishing permission is missing. Review app permissions and reconnect in Settings." :
       [4, 17, 32, 613, 80001].includes(code) ? "Meta’s publishing limit was reached. Try again later." :
       `Meta rejected the request (code ${code}${subcode ? `/${subcode}` : ""}). Check the app permissions and Reel requirements.`);
   }
+}
+
+export function isMetaPublishingBlocked(error: string | null | undefined) {
+  return /\bcode 368(?:[\/) .]|$)/.test(error || "");
+}
+
+export function describeMetaPublishingError(error: string | null) {
+  if (!isMetaPublishingBlocked(error)) return error;
+  const subcode = Number(/code 368\/(\d+)/.exec(error || "")?.[1]) || 0;
+  return new MetaApiError(368, subcode, false).message;
 }
 
 export async function metaRequest<T>(path: string, token: string, fields: Record<string, string> = {}, method: "GET" | "POST" = "GET"): Promise<T> {

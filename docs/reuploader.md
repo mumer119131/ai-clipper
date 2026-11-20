@@ -1,6 +1,6 @@
 # Discord Reuploader
 
-Reuploader is a separate workflow for complete videos from public YouTube, X/Twitter, and Instagram links. It downloads and validates a video, preserves its framing, prepares an H.264/AAC MP4, and hands it to the existing YouTube/Facebook/Instagram publishing queues. It does not generate clips, add captions/narration, or apply generation presets.
+Reuploader is a separate workflow for complete videos from public YouTube, X/Twitter, and Instagram links. It downloads and validates a video, keeps the whole foreground visible, fits landscape/square sources into a vertical frame over a blurred background, prepares an H.264/AAC MP4, and hands it to the existing YouTube/Facebook/Instagram publishing queues. It does not generate clips, add captions/narration, or apply generation presets.
 
 ## Set up the bot
 
@@ -33,8 +33,9 @@ Alternatively, paste a link in the **Reuploader** tab and choose an enabled rout
 - **Publish automatically:** queue public releases as soon as the file passes technical validation. Platforms finish independently.
 - **Schedule automatically:** reserve the next available platform slots from that creator channel's Autopilot posting times (PKT), respecting existing reservations. Missing custom times use the standard defaults. A scheduled YouTube upload can finish before its future public release.
 - Public finished videos only; private/login-dependent sources, photos, playlists, and multi-video posts are unsupported. Some public sources can still require authentication or reject downloads.
+- Portrait sources retain their framing. Landscape and square sources become 1080×1920 with the complete picture fitted over a blurred background; the original source file is retained.
 - Source/prepared files are limited to 300 MB and 15 minutes, with downloads capped to 1080p. Downloads are processed one at a time, independently from clipping jobs.
-- The existing YouTube uploader accepts portrait Shorts up to 180 seconds; Facebook supports 3–90 seconds in this app; Instagram accepts 3–900 seconds. Incompatible destinations show an error without trimming the original or blocking compatible destinations.
+- The existing YouTube uploader accepts portrait Shorts up to 180 seconds; Facebook supports 3–90 seconds in this app; Instagram accepts 3–900 seconds. Incompatible durations show an error without trimming the original or blocking compatible destinations.
 
 ## Recovery and duplicate protection
 
@@ -42,7 +43,7 @@ Canonical source IDs and creator channel IDs form a unique deduplication key. Tr
 
 Downloads use durable leases and recover after a server restart. Technical validation checks that picture and audio durations match. Missing source audio is supplied as a silent track. Destination accounts are snapshotted at submission and rechecked before dispatch, so reconnecting a different account never silently changes a job's target.
 
-The history shows each platform independently. **Retry unfinished destinations** skips completed posts, preserves YouTube resumable state, and retries eligible Meta errors. A Meta publish whose result is uncertain retains its publish-attempt latch and stays held for manual inspection instead of issuing a duplicate post. Cancelling is available before publishing: queued, downloading, review, and failed jobs. Once dispatch/publishing starts, pending platform work is not cancelled by this control.
+The history shows each platform independently, with a retry button per failed destination. Meta policy blocks (code 368) show as blocked and remain paused during bulk retries; an individual retry requires confirming that the block has been resolved. **Retry unfinished destinations** skips completed posts, preserves YouTube resumable state, and retries eligible Meta errors. Older landscape jobs without active or uncertain remote uploads can prepare a separate portrait file on a YouTube retry; the original file and completed Instagram/Facebook publication records remain intact. A Meta publish whose result is uncertain retains its publish-attempt latch and stays held for manual inspection instead of issuing a duplicate post. Cancelling is available before publishing: queued, downloading, review, and failed jobs. Once dispatch/publishing starts, pending platform work is not cancelled by this control.
 
 Reuploads are omitted from the ordinary clipping Library and home project counts. Their published exports remain available to the shared publishing/results infrastructure. Removing or disabling a route does not delete its job history or change already saved destinations.
 

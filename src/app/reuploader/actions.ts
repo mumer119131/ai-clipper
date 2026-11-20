@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getCreatorChannels } from "@/lib/creator-channels";
+import { REUPLOAD_ACTIONS, type ReuploadAction } from "@/lib/reuploader/source";
 import { changeReupload, enqueueReupload } from "@/lib/reuploader/service";
 export async function submitReupload(routeId: string, url: string, caption: string, consent: boolean) {
   try {
@@ -13,9 +14,9 @@ export async function submitReupload(routeId: string, url: string, caption: stri
     revalidatePath("/reuploader"); return { ok: !result.duplicate, message: result.duplicate ? `This source is already in Reuploader (${result.job.status}). Use Retry on that item if needed.` : "Video added to Reuploader." };
   } catch (error) { return { ok: false, message: error instanceof Error ? error.message : "Could not submit video." }; }
 }
-export async function updateReupload(id: string, action: "approve-now" | "approve-schedule" | "retry" | "cancel") {
+export async function updateReupload(id: string, action: ReuploadAction) {
   try {
-    if (!["approve-now", "approve-schedule", "retry", "cancel"].includes(action)) throw Error("Unknown action.");
+    if (!REUPLOAD_ACTIONS.includes(action)) throw Error("Unknown action.");
     const { active } = await getCreatorChannels(); await changeReupload(id, active.id, action);
     revalidatePath("/reuploader"); return { ok: true, message: action === "cancel" ? "Reupload cancelled." : "Reupload updated." };
   } catch (error) { return { ok: false, message: error instanceof Error ? error.message : "Could not update reupload." }; }

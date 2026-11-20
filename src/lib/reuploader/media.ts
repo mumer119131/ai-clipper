@@ -3,6 +3,8 @@ import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, readdir, stat, rm } from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { PORTRAIT_FILTER, needsPortraitFrame } from "./portrait";
 import { STORAGE_DIR } from "@/lib/pipeline/download";
 import { verifyClipMedia } from "@/lib/pipeline/clip-media";
 import { reuploadSource } from "./source";
@@ -49,7 +51,7 @@ export async function prepareReupload(id: string, input: string, signal: AbortSi
   const renders = path.join(directory, "renders"); await mkdir(renders, { recursive: true });
   const file = path.join(renders, "video.mp4");
   const audio = probe.streams.some((s: { codec_type: string }) => s.codec_type === "audio");
-  await run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", raw, ...(!audio ? ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"] : []), "-map", "0:v:0", "-map", audio ? "0:a:0" : "1:a:0", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-threads", "2", "-c:a", "aac", "-b:a", "128k", "-t", String(duration), "-movflags", "+faststart", file], signal, 30 * 60_000);
+  await run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", raw, ...(!audio ? ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"] : []), "-map", needsPortraitFrame(video) ? "[portrait]" : "0:v:0", "-map", audio ? "0:a:0" : "1:a:0", ...(needsPortraitFrame(video) ? ["-filter_complex_threads", "2", "-filter_complex", PORTRAIT_FILTER] : ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1"]), "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-threads", "2", "-c:a", "aac", "-b:a", "128k", "-t", String(duration), "-movflags", "+faststart", file], signal, 30 * 60_000);
   if ((await stat(file)).size > MAX_BYTES) throw Error("The prepared video exceeds 300 MB.");
   await verifyClipMedia(file, duration, "Export");
   // FFmpeg applies phone-camera rotation; eligibility must use the prepared file.
@@ -57,4 +59,17 @@ export async function prepareReupload(id: string, input: string, signal: AbortSi
   if (!preparedVideo?.width || !preparedVideo?.height) throw Error("The prepared video has invalid dimensions.");
   progress(1);
   return { file, source: raw, title: String(metadata.title || "Reuploaded video").slice(0, 200), duration, width: preparedVideo.width, height: preparedVideo.height };
+}
+
+
+/** Upgrade an older landscape export without overwriting a file already published. */
+export async function makeReuploadPortrait(input: string, duration: number, signal: AbortSignal) {
+  const file = path.join(path.dirname(input), `portrait-${randomUUID()}.mp4`);
+  try {
+    await run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", input, "-filter_complex_threads", "2", "-filter_complex", PORTRAIT_FILTER,
+      "-map", "[portrait]", "-map", "0:a:0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-threads", "2", "-c:a", "aac", "-b:a", "128k", "-t", String(duration), "-movflags", "+faststart", file], signal, 30 * 60_000);
+    if ((await stat(file)).size > MAX_BYTES) throw Error("The portrait video exceeds 300 MB.");
+    await verifyClipMedia(file, duration, "Export");
+    return { file, width: 1080, height: 1920, duration };
+  } catch (error) { await rm(file, { force: true }); throw error; }
 }

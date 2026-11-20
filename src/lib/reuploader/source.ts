@@ -31,3 +31,6 @@ export function parsePlatforms(value: string): ReuploadPlatform[] {
   if (!Array.isArray(parsed) || !parsed.length || parsed.length > 3 || parsed.some(p => !REUPLOAD_PLATFORMS.includes(p)) || new Set(parsed).size !== parsed.length) throw Error("Choose at least one supported destination.");
   return parsed;
 }
+
+export const REUPLOAD_ACTIONS = ["approve-now", "approve-schedule", "retry", "retry-youtube", "retry-facebook", "retry-instagram", "cancel"] as const;
+export type ReuploadAction = typeof REUPLOAD_ACTIONS[number];
