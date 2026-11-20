@@ -52,6 +52,9 @@ export async function prepareReupload(id: string, input: string, signal: AbortSi
   await run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", raw, ...(!audio ? ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"] : []), "-map", "0:v:0", "-map", audio ? "0:a:0" : "1:a:0", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-threads", "2", "-c:a", "aac", "-b:a", "128k", "-t", String(duration), "-movflags", "+faststart", file], signal, 30 * 60_000);
   if ((await stat(file)).size > MAX_BYTES) throw Error("The prepared video exceeds 300 MB.");
   await verifyClipMedia(file, duration, "Export");
+  // FFmpeg applies phone-camera rotation; eligibility must use the prepared file.
+  const preparedVideo = JSON.parse((await exec("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", file], { timeout: 15_000, maxBuffer: 128 * 1024, windowsHide: true })).stdout).streams?.[0];
+  if (!preparedVideo?.width || !preparedVideo?.height) throw Error("The prepared video has invalid dimensions.");
   progress(1);
-  return { file, source: raw, title: String(metadata.title || "Reuploaded video").slice(0, 200), duration, width: video.width, height: video.height };
+  return { file, source: raw, title: String(metadata.title || "Reuploaded video").slice(0, 200), duration, width: preparedVideo.width, height: preparedVideo.height };
 }
