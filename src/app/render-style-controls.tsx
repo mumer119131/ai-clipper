@@ -1,5 +1,6 @@
 "use client";
 
+import { SubscribeControls } from "./subscribe-controls";
 import { useId, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -418,6 +419,8 @@ export function RenderStyleControls({
           </div>
         )}
       </div>}
+
+      <SubscribeControls value={value} onChange={onChange} />
 
       {/* Background music */}
       <div className="grid gap-2">

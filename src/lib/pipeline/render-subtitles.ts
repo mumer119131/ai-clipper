@@ -1,3 +1,4 @@
+import { subscribeSubtitleCues } from "./subscribe-subtitles";
 import { CAPTION_FONT_SIZE, CAPTION_LEAD, CAPTION_TRAIL, paginateCaptions, WORD_TRAIL } from "../../../remotion/caption-pages";
 import type { ClipProps } from "../../../remotion/props";
 import { FPS, OUT_HEIGHT, OUT_WIDTH, openingFrames } from "../../../remotion/props";
@@ -25,7 +26,7 @@ function cue(start: number, end: number, style: string, value: string) {
 
 type SubtitleOptions = Pick<ClipProps, "words" | "template" | "captionSize" | "hook" | "watermark" |
   "watermarkPosition" | "watermarkSize" | "watermarkOpacity" | "durationSec" |
-  "accent" | "captionColor" | "captionFont" | "titleColor" | "titleBackground" | "titleSize" | "titleFont" | "titlePosition" | "splitScreen" | "narration" | "coldOpen">;
+  "accent" | "captionColor" | "captionFont" | "titleColor" | "titleBackground" | "titleSize" | "titleFont" | "titlePosition" | "subscribeAnimation" | "subscribeDuration" | "subscribeHandle" | "subscribeColor" | "splitScreen" | "narration" | "coldOpen">;
 
 export function renderSubtitles(opts: SubtitleOptions) {
   const { words, template, captionSize, hook, watermark, watermarkPosition, watermarkSize, watermarkOpacity, durationSec } = opts;
@@ -87,6 +88,7 @@ export function renderSubtitles(opts: SubtitleOptions) {
     cues.push(body(0, durationSec, "Watermark",
       `{\\an${alignment}\\pos(${right ? OUT_WIDTH - 44 : 44},${top ? 44 : OUT_HEIGHT - 44})\\alpha&H${opacity}&}${text(watermark)}`));
   }
+  cues.push(...subscribeSubtitleCues(opts, intro));
   const wmFont = { sm: 28, md: 40, lg: 54 }[watermarkSize];
   const captionOutline = boxed ? "&H38180C08" : template === "neon" ? `&H10${accent}` : "&H18000000";
   const captionFont = CLIP_FONTS[opts.captionFont];
@@ -103,6 +105,7 @@ ScaledBorderAndShadow: yes
 Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
 Style: Caption,${captionFont.family},${fontSize},&H00FFFFFF,&H00FFFFFF,${captionOutline},&H80000000,${captionFont.assBold},0,0,0,100,100,0,0,${boxed ? 3 : 1},${stroke},2,8,60,60,0,1
 Style: Hook,${titleFont.family},${TITLE_FONT_SIZE[opts.titleSize]},&H00${titleColor},&H00${titleColor},&H30${titleBackground},&H90000000,${titleFont.assBold},0,0,0,100,100,0,0,3,16,2,8,85,85,0,1
+Style: Subscribe,Inter,40,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
 Style: Narration,${captionFont.family},${CAPTION_FONT_SIZE[captionSize]},&H00${captionColor},&H00${captionColor},&H30000000,&H90000000,${captionFont.assBold},0,0,0,100,100,0,0,3,12,0,2,85,85,420,1
 Style: Watermark,Inter,${wmFont},&H00FFFFFF,&H00FFFFFF,&H90000000,&H90000000,-1,0,0,0,100,100,0.5,0,1,1,2,7,44,44,44,1
 

@@ -1,3 +1,4 @@
+import { SUBSCRIBE_ANIMATIONS, type SubscribeAnimation } from "./subscribe-animation";
 import { parseClipFont, type ClipFont } from "./clip-fonts";
 import { FACECAM_SHARE, parseSplitScreen, type SplitScreen } from "./split-screen";
 import { DEFAULT_NARRATION_VOICE, parseNarrationVoice, type NarrationVoice } from "./narration-voices";
@@ -70,6 +71,10 @@ export type GenerationSettings = {
   titleSize: CaptionSize;
   titlePosition: TitlePosition;
   titleFont: ClipFont;
+  subscribeAnimation: SubscribeAnimation;
+  subscribeDuration: number;
+  subscribeHandle: string;
+  subscribeColor: string;
   opening: OpeningMode;
   narrationVoice: NarrationVoice;
   coldOpenStart: number | null;
@@ -111,6 +116,10 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
   titleSize: "md",
   titlePosition: "top",
   titleFont: "inter",
+  subscribeAnimation: "none",
+  subscribeDuration: 3,
+  subscribeHandle: "",
+  subscribeColor: "#99E8C7",
   opening: "direct",
   narrationVoice: DEFAULT_NARRATION_VOICE,
   coldOpenStart: null,
@@ -174,6 +183,10 @@ export function parseSettings(json: string | null | undefined, clipLimit = AUTOP
       streamerName: typeof raw.streamerName === "string" ? raw.streamerName.replace(/\s+/g, " ").trim().slice(0, 100) : "",
       titlePosition: TITLE_POSITIONS.includes(raw.titlePosition as TitlePosition) ? raw.titlePosition! : DEFAULT_SETTINGS.titlePosition,
       titleFont: parseClipFont(raw.titleFont),
+      subscribeAnimation: SUBSCRIBE_ANIMATIONS.includes(raw.subscribeAnimation as SubscribeAnimation) ? raw.subscribeAnimation! : "none",
+      subscribeDuration: typeof raw.subscribeDuration === "number" && Number.isFinite(raw.subscribeDuration) ? clamp(Math.round(raw.subscribeDuration), 2, 6) : 3,
+      subscribeHandle: typeof raw.subscribeHandle === "string" ? raw.subscribeHandle.replace(/[\x00-\x1F\x7F]/g, "").trim().slice(0,40) : "",
+      subscribeColor: hexColor(raw.subscribeColor, "#99E8C7"),
       narrationVoice: parseNarrationVoice(raw.narrationVoice),
       opening: raw.opening && OPENING_MODES.includes(raw.opening) ? raw.opening
         : raw.narration === true ? "narration" : "direct",
@@ -252,6 +265,10 @@ export type RenderStyle = Pick<
   | "titleSize"
   | "titlePosition"
   | "titleFont"
+  | "subscribeAnimation"
+  | "subscribeDuration"
+  | "subscribeHandle"
+  | "subscribeColor"
   | "opening"
   | "narrationVoice"
   | "coldOpenStart"
@@ -279,6 +296,10 @@ export function pickRenderStyle(s: GenerationSettings): RenderStyle {
     titleSize: s.titleSize,
     titlePosition: s.titlePosition,
     titleFont: s.titleFont,
+    subscribeAnimation: s.subscribeAnimation,
+    subscribeDuration: s.subscribeDuration,
+    subscribeHandle: s.subscribeHandle,
+    subscribeColor: s.subscribeColor,
     opening: s.opening,
     narrationVoice: s.narrationVoice,
     coldOpenStart: s.coldOpenStart,

@@ -123,6 +123,10 @@ type RenderOptions = {
   titleSize: ClipProps["titleSize"];
   titlePosition?: ClipProps["titlePosition"];
   titleFont: ClipProps["titleFont"];
+  subscribeAnimation?: ClipProps["subscribeAnimation"];
+  subscribeDuration?: number;
+  subscribeHandle?: string;
+  subscribeColor?: string;
   cropTrack: ClipProps["cropTrack"];
   cropMode: ClipProps["cropMode"];
   cropFocus: number;
@@ -237,6 +241,10 @@ async function renderClipMedia(opts: RenderOptions, opening: Pick<ClipProps, "na
     titleFont,
     ...opening,
     splitScreen: opts.splitScreen,
+    subscribeAnimation: opts.subscribeAnimation,
+    subscribeDuration: opts.subscribeDuration,
+    subscribeHandle: opts.subscribeHandle,
+    subscribeColor: opts.subscribeColor,
     showProgressBar: true,
     template,
     captionSize,

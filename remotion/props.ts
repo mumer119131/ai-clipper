@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS, type TitlePosition } from "../src/lib/generation-settings";
+import type { SubscribeAnimation } from "../src/lib/subscribe-animation";
 import type { ClipFont } from "../src/lib/clip-fonts";
 import type { SplitScreen } from "../src/lib/split-screen";
 
@@ -31,6 +32,10 @@ export type ClipProps = {
   titleSize: CaptionSize;
   titlePosition?: TitlePosition;
   titleFont: ClipFont;
+  subscribeAnimation?: SubscribeAnimation;
+  subscribeDuration?: number;
+  subscribeHandle?: string;
+  subscribeColor?: string;
   narration?: { text: string; frames: number; audioSrc: string };
   coldOpen?: { videoSrc: string; frames: number; words: CaptionWord[]; cropTrack: CropTrack | null };
   splitScreen?: SplitScreen | null;
@@ -76,6 +81,10 @@ export const defaultClipProps: ClipProps = {
   titleSize: DEFAULT_SETTINGS.titleSize,
   titlePosition: DEFAULT_SETTINGS.titlePosition,
   titleFont: DEFAULT_SETTINGS.titleFont,
+  subscribeAnimation: DEFAULT_SETTINGS.subscribeAnimation,
+  subscribeDuration: DEFAULT_SETTINGS.subscribeDuration,
+  subscribeHandle: DEFAULT_SETTINGS.subscribeHandle,
+  subscribeColor: DEFAULT_SETTINGS.subscribeColor,
   showProgressBar: true,
   template: "bold",
   captionSize: "md",

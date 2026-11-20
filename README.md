@@ -253,3 +253,10 @@ Platform references: [Facebook Reels publishing](https://developers.facebook.com
 - **Find clips with your own AI** includes a standalone **Copy complete prompt** action, per-part and total token estimates, transcript size, and a context-window fit guide. Estimates are based on characters, not a model-specific tokenizer or quality benchmark. Multipart messages still consume the same chat context.
 - Set an optional **default streamer name** on a creator channel, or override it in a project/preset’s generation options. The AI receives it as an identity hint and is instructed to distinguish streamer commentary from game characters, guests, and quoted speech rather than inventing speaker attribution.
 - **Title position → Between panels** centers the title across the facecam/gameplay seam and follows panel swaps. Existing clips need re-rendering to use a newly selected placement.
+
+
+### Subscribe and follow end animations
+
+In a preset or clip editor, open **End animation · Subscribe + Follow**. Choose **Soft pill**, **Double tap**, or **Minimal**, preview the animation, and set its accent color, optional handle/tagline, and final 2–6 seconds of display time. **Off** is the default for existing presets. Both calls to action appear together for cross-platform exports.
+
+The animation overlays the ending while the original video/audio continue; it does not append time or pause the ending. It is timed after cold opens and narration and moves above the captions when the title uses the bottom position. Both FFmpeg and Remotion render it; the animation does not force the slower browser rendering path. Save and re-render existing exports to apply it.

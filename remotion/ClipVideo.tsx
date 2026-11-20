@@ -11,6 +11,8 @@ import {
   useDelayRender,
   useVideoConfig,
 } from "remotion";
+import { SubscribeArtwork } from "../src/components/subscribe-artwork";
+import { subscribeWindow, subscribeMotion, subscribeTop } from "../src/lib/subscribe-animation";
 import { Captions } from "./Captions";
 import { clipFrames, openingFrames, splitIntroPlaybackRate, type ClipProps, type CropTrack, type WatermarkPosition } from "./props";
 import { TITLE_FONT_SIZE, resolveTitlePlacement } from "../src/lib/generation-settings";
@@ -286,6 +288,18 @@ function VideoLayer({
   );
 }
 
+const SubscribeOverlay: React.FC<Pick<ClipProps,"subscribeAnimation"|"subscribeDuration"|"subscribeHandle"|"subscribeColor"|"durationSec"|"titlePosition"|"hook">> = ({subscribeAnimation="none",subscribeDuration=3,subscribeHandle="",subscribeColor="#99E8C7",durationSec,titlePosition,hook}) => {
+  const frame=useCurrentFrame(); const {fps}=useVideoConfig();
+  const window=subscribeWindow(durationSec,subscribeDuration);
+  const time=frame/fps;
+  if (subscribeAnimation==="none" || window.duration<=0 || time<window.start || time>=durationSec) return null;
+  const progress=(time-window.start)/window.duration;
+  const motion=subscribeMotion(progress);
+  return <div style={{position:"absolute",left:80,right:80,top:subscribeTop(titlePosition,Boolean(hook)),height:180,opacity:motion.opacity,transform:subscribeAnimation==="buttons"?`scale(${motion.scale})`:`translateY(${motion.lift}px)`,clipPath:subscribeAnimation==="minimal"?`inset(0 ${Math.max(0,100-progress/0.25*100)}% 0 0)`:undefined}}>
+    <SubscribeArtwork style={subscribeAnimation} handle={subscribeHandle} color={subscribeColor} tapped={motion.tapped} />
+  </div>;
+};
+
 export const ClipVideo: React.FC<ClipProps> = ({
   videoSrc,
   durationSec,
@@ -303,6 +317,7 @@ export const ClipVideo: React.FC<ClipProps> = ({
   titlePosition,
   titleFont,
   showProgressBar,
+  subscribeAnimation, subscribeDuration, subscribeHandle, subscribeColor,
   template,
   captionSize,
   cropTrack,
@@ -361,6 +376,7 @@ export const ClipVideo: React.FC<ClipProps> = ({
         <AbsoluteFill style={{ fontFamily: clipFontFamily(captionFont) }}>
           <Captions words={words} accent={accent} color={captionColor} template={template} size={captionSize} />
         </AbsoluteFill>
+        <SubscribeOverlay subscribeAnimation={subscribeAnimation} subscribeDuration={subscribeDuration} subscribeHandle={subscribeHandle} subscribeColor={subscribeColor} durationSec={durationSec} titlePosition={titlePosition} hook={hook} />
         {showProgressBar && <ProgressBar accent={accent} durationInFrames={playbackFrames} />}
         {watermark ? (
           <Watermark
