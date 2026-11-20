@@ -1,8 +1,10 @@
 # Kali deployment status
 
-Last verified application release: `7657ffe` (2026-11-20).
+Last verified application release: `41254c1` (2026-11-20).
 
 Deployed and checked:
+
+- `41254c1` / `7499bf6`: Discord-controlled Reuploader with creator-channel routes, full-video preparation, review/public/scheduled delivery to YouTube/Facebook/Instagram, per-platform history and retries, and duplicate protection. The Linux production build, isolated Reuploader/Gateway/workflow/Meta tests, migration on a production database copy, and staged/live HTTP checks passed. Every existing production record was verified unchanged through migration before startup (10 projects, 200 clips, 117 YouTube queue rows, 69 Meta post rows, 2 creator channels, 1 preset, 2 YouTube accounts, and 1 Meta account). The active render job resumed after restart.
 
 - `7657ffe`: Subscribe + Follow end overlays (Soft pill, Double tap, Minimal), animated preset previews, duration/handle/accent controls, and FFmpeg/Remotion support. Verified on Kali with all project, account, preset, and publishing queue records preserved (117 YouTube queue rows and 43 Meta post rows).
 
@@ -13,18 +15,18 @@ The staged Linux build, workflow integration tests, title tests, and live HTTP c
 
 `ai-clipper.service` is enabled and user lingering remains enabled for startup before login. Local access uses the Mac SSH tunnel at `http://127.0.0.1:4300`.
 
-The previous application and private database backup are retained under `/home/kali/ai-clipper-release-subscribe.8BHFgJ/previous`. For future releases, keep the staged build, backup, active upload check, and health-check workflow.
+The latest previous application is retained under `/home/kali/ai-clipper-release-reuploader.CcbeAV/previous`; the private pre-migration database backup is `/home/kali/ai-clipper-release-reuploader.CcbeAV/production-before.db`. The earlier subscribe release backup also remains available. For future releases, keep the staged build, backup, active upload check, and health-check workflow.
 
 
 ## Pending after this release
 
-The Meta queue ordering and generic file-upload error reporting diagnosed on 2026-11-20 remain follow-up work; the current subscribe-animation change does not alter publishing behavior.
+The Meta queue ordering and generic file-upload error reporting diagnosed on 2026-11-20 remain follow-up work. The Reuploader reuses the existing publishers and does not address those separate issues.
 
 
-## Reuploader — built locally, pending Kali deployment
+## Reuploader — deployed to Kali
 
-The new Reuploader tab, Discord bot settings/routes, outbound Gateway bot, full-video preparation, durable recovery, and shared three-platform publishing handoff are implemented. This work has not been deployed to Kali. No existing production server or batch was restarted.
+The Reuploader tab, Discord bot settings/routes, outbound Gateway bot, full-video preparation, durable recovery, and shared three-platform publishing handoff are deployed. Locked dependencies were installed, Prisma was generated, and migration `20261120120000_reuploader` was applied after a private database backup. Existing projects were classified as `clipper`; all existing records and foreign keys passed preservation checks. The production environment was retained unchanged, and the rendering tools, Python environment, media storage, and locally generated public assets were preserved.
 
-Before a future deployment, install the updated locked dependencies (`ws` / `@types/ws`), generate Prisma, apply `20261120120000_reuploader`, and use the normal staged-build/backup/queue-preservation procedure. The migration adds reupload/Discord tables and classifies existing projects as `clipper`; it preserves existing clips and publishing records. No Discord secrets are shipped in the repository. Configure the bot in Settings after deployment; it is disabled by default.
+The existing `ai-clipper.service` remains active and enabled. Live Reuploader and Discord settings return HTTP 200, and the Mac tunnel at `http://127.0.0.1:4300/reuploader` was verified. The previously running render job `cmwofq37q0002cps2wpq2q5ha` was picked up again by the worker.
 
-See [Reuploader setup](reuploader.md). Local verification includes isolated queue/Discord tests, publishing regression tests, a production build, and responsive UI checks. A real Discord bot and live publishing smoke test still require the user's bot configuration and chosen source video.
+Discord remains disabled and unconfigured by default. Add the bot credentials, allowed users, and channel routes in Settings → Discord; no Discord secrets are shipped in the repository. See [Reuploader setup](reuploader.md). A real Discord bot and live reupload smoke test still require the user's bot configuration and chosen source video.
