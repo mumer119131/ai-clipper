@@ -51,8 +51,15 @@ Reuploads are omitted from the ordinary clipping Library and home project counts
 ```sh
 node tests/reuploader.mjs
 node tests/discord-gateway.mjs
+# After a production build (optionally pass its isolated project directory):
+node tests/discord-production-transport.mjs
 node tests/workflow-tools.mjs
 node tests/meta-reels.mjs
 ```
 
 The tests use isolated databases, generated video fixtures, and mocked Discord/publishing APIs. They cover upgrade preservation, source validation, duplicate/claim races, review approval, account changes, schedules, partial outcomes, cancellation, restart recovery, ambiguous publish protection, user/server restrictions, route overrides, interaction replay, status messages, and Gateway heartbeat/reconnect/resume/configuration recovery.
+
+
+### Bot stays on connecting
+
+The production build must keep `ws` in Next.js `serverExternalPackages`. Bundling its optional `bufferutil` addon can replace a missing native addon with a stub, causing masked login frames to fail even though REST token checks pass. `discord-production-transport.mjs` verifies the actual production WebSocket export and sends a full-size login frame to a localhost test server. Gateway login failures now reconnect with a visible error, and a login that never reaches READY is terminated after 30 seconds.

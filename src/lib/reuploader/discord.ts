@@ -52,9 +52,10 @@ export function startDiscordBot() {
   if (state.__reuploadDiscord) return;
   state.__reuploadDiscord = true;
   let socket: WebSocket | null = null, heartbeat: ReturnType<typeof setInterval> | undefined;
+  let readyDeadline: ReturnType<typeof setTimeout> | undefined;
   let revision = "", sequence: number | null = null, session: string | null = null, resumeUrl: string | null = null;
   let nextConnect = 0, acknowledged = true, failures = 0, halted = false;
-  const stop = () => { clearInterval(heartbeat); heartbeat = undefined; const old = socket; socket = null; old?.terminate(); };
+  const stop = () => { clearInterval(heartbeat); heartbeat = undefined; clearTimeout(readyDeadline); readyDeadline = undefined; const old = socket; socket = null; old?.terminate(); };
   const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
   void (async () => {
     for (;;) {
@@ -70,6 +71,8 @@ export function startDiscordBot() {
           // Only resume to Discord's own secure Gateway host.
           if (!/^wss:\/\/(?:[\w-]+\.)*discord\.gg(?:\/|$)/.test(gateway)) throw Error("Discord returned an invalid Gateway host.");
           const ws = new WebSocket(`${gateway.replace(/\/$/, "")}/?v=10&encoding=json`, { handshakeTimeout: 20_000 }); socket = ws;
+          let transportError: string | null = null;
+          readyDeadline = setTimeout(() => { if (socket !== ws) return; transportError = "Discord did not complete its login handshake. Reconnecting."; ws.terminate(); }, 30_000);
           const send = (body: unknown) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(body)); };
           ws.on("message", raw => { if (socket !== ws) return; void (async () => {
             const message = JSON.parse(raw.toString()); if (message.s != null) sequence = message.s;
@@ -86,15 +89,24 @@ export function startDiscordBot() {
             else if (message.t === "READY" || message.t === "RESUMED") {
               if (message.t === "READY") { session = message.d.session_id; resumeUrl = message.d.resume_gateway_url; }
               failures = 0;
+              clearTimeout(readyDeadline); readyDeadline = undefined;
               await db.discordSettings.updateMany({ where: { id: "default", token: config.token, enabled: true }, data: { status: "connected", error: null } });
-            } else if (message.t === "INTERACTION_CREATE") await handleReuploadInteraction(message.d, config, token);
-          })().catch(() => { /* Never log raw interactions, which contain webhook credentials. */ }); });
-          ws.on("error", () => { /* close handles reconnect; never log credentials */ });
-          ws.on("close", code => { if (socket !== ws) return; socket = null; clearInterval(heartbeat); heartbeat = undefined;
+            } else if (message.t === "INTERACTION_CREATE") {
+              try { await handleReuploadInteraction(message.d, config, token); }
+              catch { console.warn("[discord] Could not complete a command response; the Gateway remains connected."); }
+            }
+          })().catch(() => {
+            // Never log raw packets/errors: Identify and interaction payloads contain credentials.
+            if (socket !== ws) return;
+            transportError = "Discord login or Gateway data could not be processed. Reconnecting.";
+            ws.terminate();
+          }); });
+          ws.on("error", () => { transportError ??= "Could not reach Discord's Gateway. Reconnecting."; });
+          ws.on("close", code => { if (socket !== ws) return; socket = null; clearInterval(heartbeat); heartbeat = undefined; clearTimeout(readyDeadline); readyDeadline = undefined;
             halted = [4004, 4010, 4011, 4013, 4014].includes(code); failures++;
             if ([4007,4009].includes(code)) { session = null; sequence = null; resumeUrl = null; }
             nextConnect = Math.max(nextConnect, Date.now() + Math.min(60_000, 2000 * 2 ** Math.min(failures, 5)));
-            void db.discordSettings.updateMany({ where: { id: "default", token: config.token, enabled: true }, data: { status: halted ? "error" : "reconnecting", error: halted ? "Discord rejected the connection. Check the token, app ID, and bot intents, then save Settings." : null } }).catch(() => {});
+            void db.discordSettings.updateMany({ where: { id: "default", token: config.token, enabled: true }, data: { status: halted ? "error" : "reconnecting", error: halted ? "Discord rejected the connection. Check the token, app ID, and bot intents, then save Settings." : transportError } }).catch(() => {});
           });
         }
         if (socket?.readyState === WebSocket.OPEN) await notifyDiscordJobs(token);
