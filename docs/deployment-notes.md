@@ -1,8 +1,10 @@
 # Kali deployment status
 
-Last verified application release: `61cc401` (2026-11-20).
+Last verified application release: `7b87963` (2026-11-20).
 
 Deployed and checked:
+
+- `7b87963`: landscape/square reuploads are automatically fitted into 1080×1920 over a blurred background while retaining the complete foreground. Added per-platform retry controls and explicit Meta policy-block reporting; bulk retries leave blocked destinations paused. An existing landscape job was converted and its YouTube-only retry reached confirmed publication. The existing Instagram publication, original export, and Facebook block remained unchanged; no duplicate Meta post was created. Linux conversion/foreground/rotation tests, workflow and Meta regressions, the compiled Discord transport check, and live HTTP checks passed.
 
 - `61cc401` / `6c70b7c`: fixed the Discord bot remaining on connecting. The bundled optional `bufferutil` stub threw `mask is not a function` when sending Identify, while REST token checks still succeeded. `ws` is now externalized in the production build; Gateway packet failures reconnect with a visible error, and incomplete logins time out after 30 seconds. The actual compiled transport passed its masked-frame test on Mac and Kali, Gateway recovery tests passed, and the saved live bot reached Discord READY with `status=connected` and no error. Existing bot credentials and its route were retained.
 
@@ -17,7 +19,7 @@ The staged Linux build, workflow integration tests, title tests, and live HTTP c
 
 `ai-clipper.service` is enabled and user lingering remains enabled for startup before login. Local access uses the Mac SSH tunnel at `http://127.0.0.1:4300`.
 
-The latest previous application is retained under `/home/kali/ai-clipper-release-discord-fix.396leL/previous`; the private database backup is `/home/kali/ai-clipper-release-discord-fix.396leL/production-before.db`. The original Reuploader deployment backup remains under `/home/kali/ai-clipper-release-reuploader.CcbeAV`. The earlier subscribe release backup also remains available. For future releases, keep the staged build, backup, active upload check, and health-check workflow.
+The latest previous application is retained under `/home/kali/ai-clipper-release-portrait-reupload.h8eiCN/previous`; the private database backup is `/home/kali/ai-clipper-release-portrait-reupload.h8eiCN/production-before.db`. The Discord transport fix backup remains under `/home/kali/ai-clipper-release-discord-fix.396leL`. The original Reuploader deployment backup remains under `/home/kali/ai-clipper-release-reuploader.CcbeAV`. The earlier subscribe release backup also remains available. For future releases, keep the staged build, backup, active upload check, and health-check workflow.
 
 
 ## Pending after this release
@@ -31,7 +33,10 @@ The Reuploader tab, Discord bot settings/routes, outbound Gateway bot, full-vide
 
 The existing `ai-clipper.service` remains active and enabled. Live Reuploader and Discord settings return HTTP 200, and the Mac tunnel at `http://127.0.0.1:4300/reuploader` was verified. The previously running render job `cmwofq37q0002cps2wpq2q5ha` was picked up again by the worker.
 
-Discord is disabled on fresh installations. On this Kali installation the user has now configured a bot and one channel route, and the live connection was verified after deploying the WebSocket fix. No Discord secrets are shipped in the repository. See [Reuploader setup](reuploader.md). An actual download-to-platform reupload smoke test still requires a chosen source video; the connection diagnosis did not send channel messages or publish videos.
+Discord is disabled on fresh installations. On this Kali installation the user has now configured a bot and one channel route, and the live connection was verified after deploying the WebSocket fix. No Discord secrets are shipped in the repository. See [Reuploader setup](reuploader.md). The user subsequently submitted a source through Discord. Downloading and Instagram publishing succeeded; the landscape format initially prevented YouTube delivery, and Meta blocked Facebook with code 368/1390008. After the portrait fix, the existing job reached confirmed YouTube publication without duplicating Instagram. Facebook remains an external publishing block and is paused until the account/Page restriction is resolved.
 
 
 The Discord fix deployment preserved every existing database record before startup, including 10 projects, 200 clips, 132 YouTube queue rows, 99 Meta post rows, the saved Discord configuration, and one route. The environment was retained unchanged. All render jobs had completed before this restart. The shared startup-enabled service remains active.
+
+
+The portrait/retry deployment preserved all production records before startup, including 11 videos, 201 clips, 143 YouTube queue rows, 123 Meta post rows, one ReuploadJob, the bot configuration, and its route. It required no schema migration. Only the user-selected YouTube destination was retried afterward. The repaired export was verified as 1080×1920, and the already-published Instagram row retained its ID, URL, and original render version. Future landscape sources are converted in the initial preparation pass; older jobs retain their original media when making a separate portrait file.
