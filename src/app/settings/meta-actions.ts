@@ -11,7 +11,7 @@ export async function selectMetaPageAction(channelId: string, pageId: string) {
     return { ok: true, message: "Facebook Page and linked Instagram account connected." };
   } catch (error) {
     return { ok: false, message: (error as { code?: string }).code === "P2002" ? "This Page or Instagram account is connected to another creator channel." :
-      error instanceof Error && /^(Page selection expired|Choose a Page|Cancel queued posts)/.test(error.message) ? error.message : "Could not connect this Page. Reconnect Meta and try again." };
+      error instanceof Error && /^(Page selection expired|Choose a Page|Cancel queued (?:Meta )?posts|Wait for active Meta uploads)/.test(error.message) ? error.message : "Could not connect this Page. Reconnect Meta and try again." };
   }
 }
 

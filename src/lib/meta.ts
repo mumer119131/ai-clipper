@@ -127,8 +127,19 @@ export async function selectMetaPage(channelId: string, pageId: string) {
     if (!grant || grant.expiresAt.getTime() <= Date.now()) throw new Error("Page selection expired. Connect Meta again.");
     const page = (JSON.parse(decrypt(grant.pages)) as Page[]).find((p) => p.id === pageId);
     if (!page) throw new Error("Choose a Page from this connection.");
-    const busy = await tx.metaReelPost.count({ where: { clip: { video: { creatorChannelId: channelId } }, status: { in: META_ACTIVE } } });
-    if (busy) throw new Error("Cancel queued posts and wait for active Meta uploads before changing accounts.");
+    const [current, pending] = await Promise.all([
+      tx.metaAccount.findUnique({ where: { id: channelId } }),
+      tx.metaReelPost.findMany({ where: { clip: { video: { creatorChannelId: channelId } }, status: { in: META_ACTIVE } },
+        select: { platform: true, destinationId: true, status: true, remoteId: true, publishAttempted: true } }),
+    ]);
+    if (pending.some(post => post.status !== "queued" || post.remoteId || post.publishAttempted)) {
+      throw new Error("Wait for active Meta uploads or publication checks to finish before reconnecting.");
+    }
+    const instagramId = page.instagram_business_account?.id ?? null;
+    const sameAccounts = current?.pageId === page.id && current.instagramId === instagramId;
+    if (pending.length && (!sameAccounts || pending.some(post => post.destinationId !== (post.platform === "facebook" ? page.id : instagramId)))) {
+      throw new Error("Cancel queued Meta posts before choosing a different Facebook Page or Instagram account. Reconnecting the same accounts keeps their schedules.");
+    }
     const data = { pageId: page.id, pageName: page.name, accessToken: encrypt(page.access_token),
       instagramId: page.instagram_business_account?.id ?? null, instagramUsername: page.instagram_business_account?.username ?? null, connectedAt: new Date() };
     await tx.metaAccount.upsert({ where: { id: channelId }, create: { id: channelId, ...data }, update: data });

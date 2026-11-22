@@ -104,6 +104,32 @@ try {
  const input=(platform)=>({platform,destinationId:platform==='facebook'?'11':'22',caption:'Test caption',aiGenerated:false,scheduledAt:new Date()});
  async function due(id){await db.metaReelPost.update({where:{id},data:{nextAttempt:new Date(0)}});assert(await processDueMetaReel());return db.metaReelPost.findUnique({where:{id}});}
  async function row(clipId,platform){return db.metaReelPost.findUnique({where:{clipId_platform:{clipId,platform}}});}
+ // Refreshing the same identities preserves queued schedules and all post state.
+ const reconnectClip=await clip();
+ const future=new Date(Date.now()+86400000);
+ await queueMetaReel(reconnectClip.id,{...input('facebook'),scheduledAt:future});
+ await queueMetaReel(reconnectClip.id,{...input('instagram'),scheduledAt:future});
+ const scheduledBefore=await db.metaReelPost.findMany({where:{clipId:reconnectClip.id},orderBy:{platform:'asc'}});
+ await meta.connectMetaFromCode('refresh','one');await meta.selectMetaPage('one','11');
+ assert.deepEqual(await db.metaReelPost.findMany({where:{clipId:reconnectClip.id},orderBy:{platform:'asc'}}),scheduledBefore,'same-account refresh must preserve every scheduled post field');
+ assert.equal(await db.metaConnectionGrant.findUnique({where:{id:'one'}}),null);
+ const {selectMetaPageAction}=await jiti.import(path.join(root,'src/app/settings/meta-actions.ts'));
+ await meta.connectMetaFromCode('refresh-ui','one');assert((await selectMetaPageAction('one','11')).ok,'the Settings save action must allow a same-account refresh');
+ assert.deepEqual(await db.metaReelPost.findMany({where:{clipId:reconnectClip.id},orderBy:{platform:'asc'}}),scheduledBefore);
+ await meta.connectMetaFromCode('switch','one');const switchResult=await selectMetaPageAction('one','33');assert(!switchResult.ok);assert.match(switchResult.message,/different Facebook Page or Instagram/);
+ const {encrypt}=await jiti.import(path.join(root,'src/lib/crypto.ts'));
+ await db.metaConnectionGrant.update({where:{id:'one'},data:{pages:encrypt(JSON.stringify([{id:'11',name:'Page One',access_token:'page-token',instagram_business_account:{id:'changed-instagram'}}]))}});
+ await assert.rejects(meta.selectMetaPage('one','11'),/different Facebook Page or Instagram/);
+ await meta.connectMetaFromCode('refresh','one');
+ for(const status of ['initializing','uploading','processing','publishing']){
+  await db.metaReelPost.updateMany({where:{clipId:reconnectClip.id,platform:'facebook'},data:{status}});
+  await assert.rejects(meta.selectMetaPage('one','11'),/active Meta uploads/);
+ }
+ await db.metaReelPost.updateMany({where:{clipId:reconnectClip.id,platform:'facebook'},data:{status:'queued',publishAttempted:true}});
+ await assert.rejects(meta.selectMetaPage('one','11'),/active Meta uploads/);
+ await db.metaReelPost.updateMany({where:{clipId:reconnectClip.id,platform:'facebook'},data:{publishAttempted:false,destinationId:'stale-page'}});
+ await assert.rejects(meta.selectMetaPage('one','11'),/different Facebook Page or Instagram/);
+ await db.metaReelPost.updateMany({where:{clipId:reconnectClip.id},data:{status:'cancelled'}});
  const facebook=await clip();
  await assert.rejects(queueMetaReel(facebook.id,{...input('facebook'),destinationId:'33'}),/destination changed/);
  await db.clip.update({where:{id:facebook.id},data:{qualityStatus:'review'}});
@@ -127,7 +153,7 @@ try {
  const invalid=await POST(new Request('http://localhost/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({platform:'facebook',caption:'x'})}),{params:Promise.resolve({id:paused.id})});assert.equal(invalid.status,400);
  await db.metaReelPost.update({where:{id:post.id},data:{status:'publishing',publishAttempted:true,nextAttempt:new Date(Date.now()+999999)}});await recoverMetaReels();assert((await db.metaReelPost.findUnique({where:{id:post.id}})).nextAttempt.getTime()<=Date.now());
  assert.equal(uploaded,4);
- console.log('PASS: encrypted account selection, signed OAuth starts, channel isolation, upload URL validation, quality/edit holds, Facebook and Instagram upload flows, durable schedules, safe retry, restart recovery, and ambiguous publish reconciliation.');
+ console.log('PASS: encrypted account selection, schedule-preserving same-account reconnects, guarded account switches/active uploads, signed OAuth starts, channel isolation, upload URL validation, quality/edit holds, Facebook and Instagram upload flows, durable schedules, safe retry, restart recovery, and ambiguous publish reconciliation.');
 } finally {
  globalThis.fetch=originalFetch;
  if(db)await db.$disconnect();
