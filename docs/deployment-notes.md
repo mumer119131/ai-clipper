@@ -1,8 +1,10 @@
 # Kali deployment status
 
-Last verified application release: `7b87963` (2026-11-20).
+Last verified application release: `0271320` (2026-11-22).
 
 Deployed and checked:
+
+- `0271320`: same-account Meta reconnects now refresh credentials without cancelling queued posts. Selecting another Page/Instagram identity, mismatched queued destinations, and uploads or publication checks in flight remain guarded. Regression tests exercise the Settings save action and assert that scheduled post records are unchanged. The live GTA 6 Reacts Page save succeeded with 21 Facebook and 21 Instagram schedules preserved exactly. The earlier manual queue pause/reconnect/restore was only an operational workaround; this release fixes the underlying save check.
 
 - `7b87963`: landscape/square reuploads are automatically fitted into 1080×1920 over a blurred background while retaining the complete foreground. Added per-platform retry controls and explicit Meta policy-block reporting; bulk retries leave blocked destinations paused. An existing landscape job was converted and its YouTube-only retry reached confirmed publication. The existing Instagram publication, original export, and Facebook block remained unchanged; no duplicate Meta post was created. Linux conversion/foreground/rotation tests, workflow and Meta regressions, the compiled Discord transport check, and live HTTP checks passed.
 
@@ -19,7 +21,7 @@ The staged Linux build, workflow integration tests, title tests, and live HTTP c
 
 `ai-clipper.service` is enabled and user lingering remains enabled for startup before login. Local access uses the Mac SSH tunnel at `http://127.0.0.1:4300`.
 
-The latest previous application is retained under `/home/kali/ai-clipper-release-portrait-reupload.h8eiCN/previous`; the private database backup is `/home/kali/ai-clipper-release-portrait-reupload.h8eiCN/production-before.db`. The Discord transport fix backup remains under `/home/kali/ai-clipper-release-discord-fix.396leL`. The original Reuploader deployment backup remains under `/home/kali/ai-clipper-release-reuploader.CcbeAV`. The earlier subscribe release backup also remains available. For future releases, keep the staged build, backup, active upload check, and health-check workflow.
+The latest previous application is retained under `/home/kali/ai-clipper-release-meta-refresh.11DgAN/previous`; the private database backup is `/home/kali/ai-clipper-release-meta-refresh.11DgAN/production-before.db`. The portrait reupload backup remains under `/home/kali/ai-clipper-release-portrait-reupload.h8eiCN`. The Discord transport fix backup remains under `/home/kali/ai-clipper-release-discord-fix.396leL`. The original Reuploader deployment backup remains under `/home/kali/ai-clipper-release-reuploader.CcbeAV`. The earlier subscribe release backup also remains available. For future releases, keep the staged build, backup, active upload check, and health-check workflow.
 
 
 ## Pending after this release
@@ -40,3 +42,6 @@ The Discord fix deployment preserved every existing database record before start
 
 
 The portrait/retry deployment preserved all production records before startup, including 11 videos, 201 clips, 143 YouTube queue rows, 123 Meta post rows, one ReuploadJob, the bot configuration, and its route. It required no schema migration. Only the user-selected YouTube destination was retried afterward. The repaired export was verified as 1080×1920, and the already-published Instagram row retained its ID, URL, and original render version. Future landscape sources are converted in the initial preparation pass; older jobs retain their original media when making a separate portrait file.
+
+
+The same-account reconnect fix passed the Linux production build, Meta integration tests, compiled Discord transport check, and staged/live HTTP checks. Before startup, every existing database record was verified unchanged (50 videos, 263 clips, 205 YouTube queue rows, 244 Meta post rows, 42 reupload jobs, bot configuration, routes, accounts, and presets). No schema migration was needed. The pending user-authorized Page selection was completed through the new guard after deployment, and all 42 queued posts—including destination, render version, scheduled time, next attempt, and status—matched their pre-save state.
