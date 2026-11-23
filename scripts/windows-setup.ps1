@@ -1,6 +1,6 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param([switch]$UpdateDownloader, [guid]$CompletionId = [guid]::Empty)
+param([switch]$UpdateDownloader, [switch]$PrepareUpdate, [guid]$CompletionId = [guid]::Empty)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -164,12 +164,18 @@ try {
         Invoke-Node @($prisma, 'generate')
     }
 
-    Write-SetupStage 'Checking the local database...'
+    if ($PrepareUpdate) {
+        # Build against a disposable database before migrating the user's data.
+        $buildDatabase = Join-Path $scratch 'build.db'
+        [IO.File]::WriteAllBytes($buildDatabase, [byte[]]@())
+        $env:DATABASE_URL = 'file:' + $buildDatabase.Replace([char]92, [char]47)
+    }
+    Write-SetupStage 'Checking the database...'
     Invoke-Node @($prisma, 'migrate', 'deploy')
     if ($needsBuild) {
         Write-SetupStage 'Building AI Clipper...'
         $env:AI_CLIPPER_WINDOWS_PACKAGE_BUILD = '1'
-        try { Invoke-Node @($next, 'build') }
+        try { Invoke-Node @($next, 'build', '--webpack') }
         finally { Remove-Item Env:AI_CLIPPER_WINDOWS_PACKAGE_BUILD -ErrorAction SilentlyContinue }
         Set-Content -LiteralPath $stamp -Value $fingerprint -Encoding Ascii
     }

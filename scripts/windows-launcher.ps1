@@ -12,6 +12,10 @@ $storage = Join-Path $root 'storage'
 $nodeDir = Join-Path $tools 'node'
 $powerShell = Join-Path $PSHOME 'powershell.exe'
 $setup = Join-Path $PSScriptRoot 'windows-setup.ps1'
+$updater = Join-Path $PSScriptRoot 'windows-update.ps1'
+$pendingUpdate = Join-Path $tools 'update-pending'
+$recoverUpdate = Join-Path $pendingUpdate 'windows-update.ps1'
+$githubTokenFile = Join-Path $tools 'github-update-token.txt'
 $appUrl = 'http://localhost:3000'
 $env:Path = "$nodeDir;$tools;$env:Path"
 $env:INTERNAL_URL = 'http://127.0.0.1:3000'
@@ -21,8 +25,8 @@ $env:DENO_NO_UPDATE_CHECK = '1'
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'AI Clipper'
 $form.StartPosition = 'CenterScreen'
-$form.ClientSize = New-Object System.Drawing.Size(525, 325)
-$form.MinimumSize = New-Object System.Drawing.Size(545, 370)
+$form.ClientSize = New-Object System.Drawing.Size(525, 373)
+$form.MinimumSize = New-Object System.Drawing.Size(545, 418)
 $form.Font = New-Object System.Drawing.Font('Segoe UI', 10)
 $form.AutoScaleMode = 'Dpi'
 
@@ -30,9 +34,9 @@ $layout = New-Object System.Windows.Forms.TableLayoutPanel
 $layout.Dock = 'Fill'
 $layout.Padding = New-Object System.Windows.Forms.Padding(18)
 $layout.ColumnCount = 1
-$layout.RowCount = 5
+$layout.RowCount = 6
 $form.Controls.Add($layout)
-foreach ($height in @(43, 55, 48, 48)) {
+foreach ($height in @(43, 55, 48, 48, 48)) {
     [void]$layout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', $height)))
 }
 [void]$layout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Percent', 100)))
@@ -74,6 +78,9 @@ $toolsRow = New-ButtonRow 3
 $updateButton = New-LauncherButton $toolsRow 'Update downloader' 141
 $exportsButton = New-LauncherButton $toolsRow 'Open files' 141
 $logsButton = New-LauncherButton $toolsRow 'Open logs' 141
+$appUpdateRow = New-ButtonRow 4
+$appUpdateButton = New-LauncherButton $appUpdateRow 'Update app' 141
+$githubButton = New-LauncherButton $appUpdateRow 'GitHub access' 141
 $form.AcceptButton = $startButton
 
 $details = New-Object System.Windows.Forms.TextBox
@@ -83,7 +90,7 @@ $details.ScrollBars = 'Vertical'
 $details.Dock = 'Fill'
 $details.TabStop = $false
 $details.Text = 'First launch downloads the tools and builds the app. Keep this window open while the server is running.'
-$layout.Controls.Add($details, 0, 4)
+$layout.Controls.Add($details, 0, 5)
 
 $script:process = $null
 $script:activity = 'idle'
@@ -94,11 +101,15 @@ $script:setupId = $null
 function Set-LauncherStatus([string]$State, [string]$Message) {
     $script:activity = $State
     $statusLabel.Text = $Message
-    $startButton.Enabled = $State -eq 'idle'
-    $stopButton.Enabled = $State -ne 'idle'
+    $recovering = Test-Path -LiteralPath $pendingUpdate
+    $startButton.Enabled = $State -eq 'idle' -and !$recovering
+    $stopButton.Enabled = $State -notin @('idle', 'app-update')
     $stopButton.Text = if ($State -in @('preparing', 'updating')) { 'Cancel setup' } else { 'Stop server' }
     $browserButton.Enabled = $State -eq 'running'
-    $updateButton.Enabled = $State -eq 'idle'
+    $updateButton.Enabled = $State -eq 'idle' -and !$recovering
+    $appUpdateButton.Enabled = $State -eq 'idle'
+    $githubButton.Enabled = $State -eq 'idle'
+    $appUpdateButton.Text = if ($recovering) { 'Recover update' } else { 'Update app' }
 }
 
 function Show-LogTail([string]$Name) {
@@ -155,6 +166,20 @@ function Start-Setup([switch]$Update) {
     else { Set-LauncherStatus 'preparing' 'Preparing AI Clipper...' }
 }
 
+function Start-AppUpdate([switch]$Recover) {
+    if (Test-LocalPort) { throw 'Stop the local AI Clipper server before updating.' }
+    $script:setupId = [guid]::NewGuid().ToString('N')
+    $file = if ($Recover) { $recoverUpdate } else { $updater }
+    $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $file + '"'
+    $arguments += ' -CompletionId ' + $script:setupId
+    if ($Recover) { $arguments += ' -InstallRoot "' + $root + '"' }
+    Remove-Item -LiteralPath $setupStage -ErrorAction SilentlyContinue
+    $script:setupStarted = [DateTime]::UtcNow
+    $script:process = Start-LoggedProcess $powerShell $arguments 'setup'
+    $details.Clear()
+    Set-LauncherStatus 'app-update' 'Preparing the app update...'
+}
+
 function Stop-LauncherProcess {
     if (!$script:process) { return }
     if (!$script:process.HasExited) {
@@ -184,11 +209,61 @@ function Show-LauncherError([string]$Message) {
     [void][System.Windows.Forms.MessageBox]::Show($form, $Message, 'AI Clipper', 'OK', 'Error')
 }
 
+function Set-GitHubAccess {
+    $dialog = New-Object System.Windows.Forms.Form
+    $dialog.Text = 'GitHub access'
+    $dialog.StartPosition = 'CenterParent'
+    $dialog.ClientSize = New-Object System.Drawing.Size(455, 175)
+    $dialog.FormBorderStyle = 'FixedDialog'
+    $dialog.MaximizeBox = $false
+    $dialog.MinimizeBox = $false
+    $dialog.Font = $form.Font
+    $dialog.AutoScaleMode = 'Dpi'
+    $label = New-Object System.Windows.Forms.Label
+    $label.Text = "Enter a GitHub token with Contents: Read access to mumer119131/ai-clipper. Save an empty field to remove the stored token."
+    $label.SetBounds(16, 14, 423, 65)
+    $inputBox = New-Object System.Windows.Forms.TextBox
+    $inputBox.SetBounds(16, 83, 423, 28)
+    $inputBox.UseSystemPasswordChar = $true
+    $save = New-Object System.Windows.Forms.Button
+    $save.Text = 'Save'
+    $save.DialogResult = 'OK'
+    $save.SetBounds(245, 126, 90, 32)
+    $cancel = New-Object System.Windows.Forms.Button
+    $cancel.Text = 'Cancel'
+    $cancel.DialogResult = 'Cancel'
+    $cancel.SetBounds(349, 126, 90, 32)
+    $dialog.Controls.AddRange(@($label, $inputBox, $save, $cancel))
+    $dialog.AcceptButton = $save
+    $dialog.CancelButton = $cancel
+    try {
+        if ($dialog.ShowDialog($form) -ne [System.Windows.Forms.DialogResult]::OK) { return }
+        $token = $inputBox.Text.Trim()
+        if (!$token) {
+            if (Test-Path -LiteralPath $githubTokenFile) { Remove-Item -LiteralPath $githubTokenFile }
+            $details.Text = 'GitHub token removed.'
+        }
+        else {
+            ConvertTo-SecureString $token -AsPlainText -Force | ConvertFrom-SecureString |
+                Set-Content -LiteralPath $githubTokenFile -Encoding Ascii
+            $details.Text = 'GitHub token saved for this Windows account.'
+        }
+    }
+    finally { $dialog.Dispose() }
+}
+
+$githubButton.Add_Click({
+    try { Set-GitHubAccess } catch { Show-LauncherError 'Could not save GitHub access.' }
+})
 $startButton.Add_Click({
     try { Start-Setup } catch { Show-LauncherError $_.Exception.Message }
 })
 $updateButton.Add_Click({
     try { Start-Setup -Update } catch { Show-LauncherError $_.Exception.Message }
+})
+$appUpdateButton.Add_Click({
+    try { Start-AppUpdate -Recover:(Test-Path -LiteralPath $pendingUpdate) }
+    catch { Show-LauncherError $_.Exception.Message }
 })
 $stopButton.Add_Click({
     if (Confirm-Stop) {
@@ -214,7 +289,7 @@ $timer.Interval = 650
 $timer.Add_Tick({
     if (!$script:process) { return }
     try {
-        if ($script:activity -in @('preparing', 'updating')) {
+        if ($script:activity -in @('preparing', 'updating', 'app-update')) {
             Show-LogTail 'setup'
             if (!$script:process.HasExited) {
                 $stage = Get-Content -LiteralPath $setupStage -Raw -ErrorAction SilentlyContinue
@@ -231,6 +306,11 @@ $timer.Add_Tick({
             $completion = Get-Content -LiteralPath $setupCompletion -Raw -ErrorAction SilentlyContinue
             if ($completion -ne $script:setupId) {
                 Set-LauncherStatus 'idle' 'Setup ended early. Check setup.err.log in Open logs.'
+                return
+            }
+            if ($script:activity -eq 'app-update') {
+                $stage = Get-Content -LiteralPath $setupStage -Raw -ErrorAction SilentlyContinue
+                Set-LauncherStatus 'idle' $stage
                 return
             }
             if ($script:activity -eq 'updating') { Set-LauncherStatus 'idle' 'Downloader updated.'; return }
@@ -270,6 +350,11 @@ $timer.Add_Tick({
 $form.Add_FormClosing({
     param($sender, $event)
     if ($script:process -and !$script:process.HasExited) {
+        if ($script:activity -eq 'app-update') {
+            $event.Cancel = $true
+            Show-LauncherError 'Wait for the app update to finish before closing the launcher.'
+            return
+        }
         if (!(Confirm-Stop)) { $event.Cancel = $true; return }
         try { Stop-LauncherProcess } catch { $event.Cancel = $true; Show-LauncherError $_.Exception.Message }
     }
@@ -290,6 +375,9 @@ try {
     }
     [void][IO.Directory]::CreateDirectory($logs)
     Set-LauncherStatus 'idle' $statusLabel.Text
+    if (Test-Path -LiteralPath $pendingUpdate) {
+        try { Start-AppUpdate -Recover } catch { Show-LauncherError $_.Exception.Message }
+    }
     $timer.Start()
     [void]$form.ShowDialog()
 }
