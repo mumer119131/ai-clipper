@@ -30,7 +30,54 @@ function Invoke-Checked([string]$Executable, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "Update command failed (exit code $LASTEXITCODE). See the update log." }
 }
 
+function Get-AppRevision([string]$Token) {
+    $headers = @{ Accept = 'application/vnd.github+json' }
+    if ($Token) { $headers.Authorization = "Bearer $Token" }
+    try {
+        $revision = (Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/commits/main" -Headers $headers `
+            -UserAgent 'AI-Clipper-Windows' -UseBasicParsing -TimeoutSec 45).sha
+    }
+    catch {
+        $response = $_.Exception.Response
+        $status = if ($response) { [int]$response.StatusCode }
+        # GitHub returns 404 for private repositories. An authenticated retry
+        # can also recover from GitHub's lower anonymous API rate limit.
+        if (!$Token -and ($status -eq 404 -or ($status -in @(403, 429) -and (Test-Path -LiteralPath $tokenFile)))) {
+            return $null
+        }
+        switch ($status) {
+            401 { throw 'GitHub rejected the token (HTTP 401). Save a valid token in GitHub access.' }
+            403 { throw 'GitHub denied the request or rate-limited it (HTTP 403). Check repository access or try again later.' }
+            404 { throw 'GitHub could not find the private repository (HTTP 404). Check that the token has Contents: Read access to mumer119131/ai-clipper.' }
+            429 { throw 'GitHub rate-limited the update check (HTTP 429). Try again later.' }
+            default {
+                if ($status) { throw "GitHub returned HTTP $status while checking for updates. Try again later." }
+                throw 'Could not reach GitHub while checking for updates. Check this PC''s internet connection or proxy.'
+            }
+        }
+    }
+    if ($revision -notmatch '^[0-9a-f]{40}$') { throw 'GitHub did not return a valid revision.' }
+    return $revision
+}
+
+function Read-GitHubToken {
+    try {
+        # Existing launchers save the encrypted value with a trailing CRLF.
+        $encrypted = [IO.File]::ReadAllText($tokenFile).Trim()
+        if (!$encrypted) { throw 'Missing encrypted token.' }
+        $protected = ConvertTo-SecureString -String $encrypted
+        try { return (New-Object PSCredential('github', $protected)).GetNetworkCredential().Password }
+        finally { $protected.Dispose() }
+    }
+    catch { throw 'Could not read the saved token. Save it again in GitHub access under this Windows account.' }
+}
+
 function Save-AppArchive([string]$Revision, [string]$Destination, [string]$Token) {
+    if (!$Token) {
+        try { Invoke-WebRequest -Uri "https://codeload.github.com/$repo/zip/$Revision" -UseBasicParsing -TimeoutSec 600 -OutFile $Destination }
+        catch { throw 'Could not download the public app archive from GitHub. Try again.' }
+        return
+    }
     Add-Type -AssemblyName System.Net.Http
     $handler = New-Object System.Net.Http.HttpClientHandler
     $handler.AllowAutoRedirect = $false
@@ -44,7 +91,7 @@ function Save-AppArchive([string]$Revision, [string]$Destination, [string]$Token
             $download = $response.Headers.Location
             if ([int]$response.StatusCode -ne 302 -or !$download -or $download.Scheme -ne 'https' -or
                 $download.Host -ne 'codeload.github.com' -or $download.UserInfo) {
-                throw 'GitHub did not grant the app download. Check the token in GitHub access.'
+                throw ('GitHub did not grant the app download (HTTP {0}). Verify repository access and try again.' -f [int]$response.StatusCode)
             }
         }
         finally { $response.Dispose() }
@@ -102,37 +149,15 @@ try {
     if (!(Test-Path -LiteralPath $node)) { throw 'Run Start server once to install the Windows tools before updating.' }
 
     Write-Stage 'Checking GitHub for updates...'
-    if (!(Test-Path -LiteralPath $tokenFile)) { throw 'Set a read-only repository token in GitHub access before updating.' }
-    try {
-        # Existing launchers save the encrypted value with a trailing CRLF.
-        $encrypted = [IO.File]::ReadAllText($tokenFile).Trim()
-        if (!$encrypted) { throw 'Missing encrypted token.' }
-        $protected = ConvertTo-SecureString -String $encrypted
-        try { $token = (New-Object PSCredential('github', $protected)).GetNetworkCredential().Password }
-        finally { $protected.Dispose() }
-    }
-    catch { throw 'Could not read the saved token. Save it again in GitHub access under this Windows account.' }
-
-    $headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json' }
-    try {
-        $commit = (Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/commits/main" -Headers $headers `
-            -UserAgent 'AI-Clipper-Windows' -UseBasicParsing -TimeoutSec 45).sha
-    }
-    catch {
-        $response = $_.Exception.Response
-        $status = if ($response) { [int]$response.StatusCode }
-        switch ($status) {
-            401 { throw 'GitHub rejected the token (HTTP 401). Save a valid token in GitHub access.' }
-            403 { throw 'GitHub denied the request or rate-limited it (HTTP 403). Check repository access or try again later.' }
-            404 { throw 'GitHub could not find the private repository (HTTP 404). Check that the token has Contents: Read access to mumer119131/ai-clipper.' }
-            429 { throw 'GitHub rate-limited the update check (HTTP 429). Try again later.' }
-            default {
-                if ($status) { throw "GitHub returned HTTP $status while checking for updates. Try again later." }
-                throw 'Could not reach GitHub while checking for updates. Check this PC''s internet connection or proxy.'
-            }
+    $token = $null
+    $commit = Get-AppRevision
+    if ($null -eq $commit) {
+        if (!(Test-Path -LiteralPath $tokenFile)) {
+            throw 'GitHub did not find the repository anonymously. For a private repository, save a Contents: Read token in GitHub access.'
         }
+        $token = Read-GitHubToken
+        $commit = Get-AppRevision $token
     }
-    if ($commit -notmatch '^[0-9a-f]{40}$') { throw 'GitHub did not return a valid revision.' }
     if ((Test-Path -LiteralPath $stamp) -and (Get-Content -LiteralPath $stamp -Raw).Trim() -eq $commit -and
         (Test-Path -LiteralPath '.next/BUILD_ID')) {
         Complete-Update 'AI Clipper is already up to date.'
@@ -145,7 +170,6 @@ try {
     $unpacked = Join-Path $scratch 'source'
     Save-AppArchive $commit $archive $token
     $token = $null
-    $headers = $null
     Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
     $directories = @(Get-ChildItem -LiteralPath $unpacked -Directory)
     if ($directories.Count -ne 1) { throw 'The GitHub archive has an unexpected layout.' }

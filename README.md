@@ -57,10 +57,11 @@ reopen the browser, open local files and logs, and update yt-dlp while the
 server is stopped. The launcher uses the same local database and storage as
 the command-line setup. API providers and YouTube are configured in **Settings**.
 
-For updates, use **GitHub access** to save a fine-grained personal access token
-with **Contents: Read** on `mumer119131/ai-clipper`. The GitHub account that
-creates the token needs repository access. Windows encrypts the saved token
-for your local account.
+The updater checks GitHub without credentials first. Public repositories update
+without a token. For private repositories, use **GitHub access** to save a
+fine-grained personal access token with **Contents: Read** on
+`mumer119131/ai-clipper`. The GitHub account that creates the token needs
+repository access. Windows encrypts the saved token for your local account.
 
 To update a ZIP installation, stop the server and click **Update app**. The
 launcher fetches the latest commit on GitHub's `main` branch, backs up SQLite,
@@ -73,7 +74,8 @@ launcher to restore the previous installation. Database backups are in
 If your launcher predates **Update app**, close it and copy
 `windows-launcher.ps1`, `windows-update.ps1`, and `windows-update-db.mjs` from the
 latest ZIP's `scripts` folder into your existing `scripts` folder once. Then
-open **Start AI Clipper.cmd**, set **GitHub access**, and click **Update app**.
+open **Start AI Clipper.cmd** and click **Update app**. Set **GitHub access**
+if the repository is private.
 
 For optional Python/OpenCV face tracking on Windows, run
 `bash scripts/setup-windows.sh` from [Git Bash](https://gitforwindows.org/) with
