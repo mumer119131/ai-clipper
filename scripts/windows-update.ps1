@@ -104,12 +104,34 @@ try {
     Write-Stage 'Checking GitHub for updates...'
     if (!(Test-Path -LiteralPath $tokenFile)) { throw 'Set a read-only repository token in GitHub access before updating.' }
     try {
-        $protected = Get-Content -LiteralPath $tokenFile -Raw | ConvertTo-SecureString
-        $token = (New-Object PSCredential('github', $protected)).GetNetworkCredential().Password
-        $headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json' }
-        $commit = (Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/commits/main" -Headers $headers -UseBasicParsing -TimeoutSec 45).sha
+        # Existing launchers save the encrypted value with a trailing CRLF.
+        $encrypted = [IO.File]::ReadAllText($tokenFile).Trim()
+        if (!$encrypted) { throw 'Missing encrypted token.' }
+        $protected = ConvertTo-SecureString -String $encrypted
+        try { $token = (New-Object PSCredential('github', $protected)).GetNetworkCredential().Password }
+        finally { $protected.Dispose() }
     }
-    catch { throw 'Could not check the GitHub repository. Check your connection and token in GitHub access.' }
+    catch { throw 'Could not read the saved token. Save it again in GitHub access under this Windows account.' }
+
+    $headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json' }
+    try {
+        $commit = (Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/commits/main" -Headers $headers `
+            -UserAgent 'AI-Clipper-Windows' -UseBasicParsing -TimeoutSec 45).sha
+    }
+    catch {
+        $response = $_.Exception.Response
+        $status = if ($response) { [int]$response.StatusCode }
+        switch ($status) {
+            401 { throw 'GitHub rejected the token (HTTP 401). Save a valid token in GitHub access.' }
+            403 { throw 'GitHub denied the request or rate-limited it (HTTP 403). Check repository access or try again later.' }
+            404 { throw 'GitHub could not find the private repository (HTTP 404). Check that the token has Contents: Read access to mumer119131/ai-clipper.' }
+            429 { throw 'GitHub rate-limited the update check (HTTP 429). Try again later.' }
+            default {
+                if ($status) { throw "GitHub returned HTTP $status while checking for updates. Try again later." }
+                throw 'Could not reach GitHub while checking for updates. Check this PC''s internet connection or proxy.'
+            }
+        }
+    }
     if ($commit -notmatch '^[0-9a-f]{40}$') { throw 'GitHub did not return a valid revision.' }
     if ((Test-Path -LiteralPath $stamp) -and (Get-Content -LiteralPath $stamp -Raw).Trim() -eq $commit -and
         (Test-Path -LiteralPath '.next/BUILD_ID')) {
