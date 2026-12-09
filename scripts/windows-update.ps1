@@ -30,6 +30,16 @@ function Invoke-Checked([string]$Executable, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "Update command failed (exit code $LASTEXITCODE). See the update log." }
 }
 
+function Test-CanReuseDependencies([string]$SourceRoot) {
+    foreach ($name in @('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'prisma/schema.prisma')) {
+        if (!(Test-Path -LiteralPath $name -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $name).Hash -ne (Get-FileHash -LiteralPath (Join-Path $SourceRoot $name)).Hash) {
+            return $false
+        }
+    }
+    return (Test-AppDependencies $node)
+}
+
 function Get-AppRevision([string]$Token) {
     $headers = @{ Accept = 'application/vnd.github+json' }
     if ($Token) { $headers.Authorization = "Bearer $Token" }
@@ -184,12 +194,16 @@ try {
     $scriptFiles = @(Get-ChildItem -LiteralPath (Join-Path $source 'scripts') -File -Recurse | ForEach-Object {
         $_.FullName.Substring($source.Length + 1)
     })
-    foreach ($name in ($paths + @('scripts/windows-launcher.ps1', 'scripts/windows-setup.ps1', 'scripts/windows-update.ps1', 'scripts/windows-update-db.mjs'))) {
+    foreach ($name in ($paths + @('scripts/windows-launcher.ps1', 'scripts/windows-setup.ps1', 'scripts/windows-update.ps1', 'scripts/windows-update-db.mjs', 'scripts/windows-dependencies.ps1'))) {
         if (!(Test-Path -LiteralPath (Join-Path $source $name))) { throw "The update archive is missing $name." }
     }
+    . (Join-Path $PSScriptRoot 'windows-dependencies.ps1')
+    $reuseDependencies = Test-CanReuseDependencies $source
+    $buildEntries = @('.next', 'bin/build-fingerprint.txt', 'bin/updated-commit.txt')
+    if (!$reuseDependencies) { $buildEntries += 'node_modules' }
     $backup = Join-Path $tools ('update-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     [void][IO.Directory]::CreateDirectory($backup)
-    $entries = foreach ($name in ($paths + $scriptFiles + @('node_modules', '.next', 'bin/build-fingerprint.txt', 'bin/updated-commit.txt'))) {
+    $entries = foreach ($name in ($paths + $scriptFiles + $buildEntries)) {
         @{ name = $name; existed = (Test-Path -LiteralPath (Join-Path $root $name)); copy = ($name -match '^scripts[\/]') }
     }
 
@@ -221,8 +235,23 @@ try {
     }
 
     $powershell = Join-Path $PSHOME 'powershell.exe'
-    Invoke-Checked $powershell @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    $setupArguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
         '-File', (Join-Path $root 'scripts/windows-setup.ps1'), '-PrepareUpdate')
+    if ($reuseDependencies) {
+        Write-Stage 'Reusing installed app dependencies...'
+        $setupArguments += '-ReuseDependencies'
+        $previousCache = Join-Path $backup '.next/cache/webpack'
+        if (Test-Path -LiteralPath $previousCache -PathType Container) {
+            # The compiler cache can be regenerated and is not needed for rollback.
+            $cacheDir = Join-Path $root '.next/cache'
+            try {
+                [void][IO.Directory]::CreateDirectory($cacheDir)
+                Move-Item -LiteralPath $previousCache -Destination $cacheDir
+            }
+            catch { Write-Host 'Could not reuse the previous build cache. Continuing with the build.' }
+        }
+    }
+    Invoke-Checked $powershell $setupArguments
 
     Write-Stage 'Applying database migrations...'
     [IO.File]::WriteAllText((Join-Path $backup 'migration-started'), '')
