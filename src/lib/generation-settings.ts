@@ -91,6 +91,7 @@ export type GenerationSettings = {
   soundEffects: boolean;
   /** "api" = call the configured provider; "self" = paste into your own AI (no cost). */
   clipFinder: "api" | "self";
+  skipManualReview: boolean;
   /** Small channel-handle watermark burned into every clip. Empty = off. */
   watermark: string;
   watermarkPosition: WatermarkPosition;
@@ -131,6 +132,7 @@ export const DEFAULT_SETTINGS: GenerationSettings = {
   music: "none",
   soundEffects: true,
   clipFinder: "api",
+  skipManualReview: true,
   watermark: "",
   watermarkPosition: "bottom-right",
   watermarkSize: "sm",
@@ -219,6 +221,7 @@ export function parseSettings(json: string | null | undefined, clipLimit = AUTOP
       soundEffects:
         typeof raw.soundEffects === "boolean" ? raw.soundEffects : DEFAULT_SETTINGS.soundEffects,
       clipFinder: raw.clipFinder === "self" ? "self" : "api",
+      skipManualReview: typeof raw.skipManualReview === "boolean" ? raw.skipManualReview : DEFAULT_SETTINGS.skipManualReview,
       watermark:
         typeof raw.watermark === "string"
           ? raw.watermark.trim().slice(0, WATERMARK_MAX_LEN)

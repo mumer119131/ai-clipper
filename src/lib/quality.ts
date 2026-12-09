@@ -25,3 +25,8 @@ export function readRenderSnapshot(json: string | null): RenderSnapshot | null {
 }
 
 export const qualityAllowsUpload = (status: string) => status === "passed" || status === "approved";
+
+export function exportQualityStatus(report: QualityReport, skipManualReview: boolean) {
+  if (report.technicalFailure) return "failed";
+  return report.issues.length && !skipManualReview ? "review" : "passed";
+}

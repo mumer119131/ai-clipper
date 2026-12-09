@@ -13,6 +13,7 @@ import { saveAutopilotPreset, startAutopilot } from "./actions";
 import { RenderStyleControls } from "./render-style-controls";
 import { RenderConcurrencyControl } from "./render-concurrency-control";
 import { PresetPicker } from "./preset-picker";
+import { ManualReviewControl } from "./manual-review-control";
 import type { GenerationPreset } from "@/lib/generation-presets";
 
 export type AutopilotChannel = {
@@ -126,6 +127,8 @@ export function AutopilotForm({ channel, hasProvider, musicTracks, cpuThreads, u
               onChange={(event) => setPreset({ ...preset, madeForKids: event.target.checked })} />
             Mark uploads as made for kids
           </label>
+          <ManualReviewControl checked={preset.settings.skipManualReview}
+            onChange={(skipManualReview) => setPreset({ ...preset, settings: { ...preset.settings, skipManualReview } })} />
           <RenderConcurrencyControl
             value={preset.settings.renderConcurrency}
             onChange={(renderConcurrency) => setPreset({ ...preset, settings: { ...preset.settings, renderConcurrency } })}

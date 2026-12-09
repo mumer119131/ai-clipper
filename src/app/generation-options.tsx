@@ -14,6 +14,7 @@ import {
 import { sliderValues } from "@/lib/slider-values";
 import { RenderStyleControls } from "./render-style-controls";
 import { RenderConcurrencyControl } from "./render-concurrency-control";
+import { ManualReviewControl } from "./manual-review-control";
 
 export function GenerationOptions({
   value,
@@ -130,6 +131,9 @@ export function GenerationOptions({
           )}
         </div>
       </div>
+
+      <ManualReviewControl checked={value.skipManualReview}
+        onChange={(skipManualReview) => onChange({ ...value, skipManualReview })} />
 
       <details open={editingPreset || undefined} className="group rounded-xl border border-border bg-background/35">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded-xl px-3.5 text-sm font-medium transition-colors hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">

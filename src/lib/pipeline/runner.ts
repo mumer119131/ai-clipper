@@ -20,7 +20,7 @@ import { effectiveClipSettings, parseSettings } from "@/lib/generation-settings"
 import { readAutopilotRun, selectAutopilotClips } from "@/lib/autopilot";
 import type { Segment } from "./types";
 import { inspectExport } from "./quality-check";
-import type { QualityReport, RenderSnapshot } from "../quality";
+import { exportQualityStatus, type QualityReport, type RenderSnapshot } from "../quality";
 
 // The renderer fetches raw clips over HTTP — always hit the app locally inside
 // the container, never the public domain (APP_URL, which is used for OAuth).
@@ -321,7 +321,7 @@ async function runFinalize(job: Job, video: Video): Promise<void> {
     await db.$transaction(async (tx) => {
       await tx.clip.update({ where: { id: clip.id }, data: { filePath: outPath, status: "done",
         renderVersion: randomUUID(), renderSnapshot: JSON.stringify(snapshot), qualityReport: JSON.stringify(quality),
-        qualityStatus: quality.technicalFailure ? "failed" : quality.issues.length ? "review" : "passed",
+        qualityStatus: exportQualityStatus(quality, settings.skipManualReview),
         qualityReviewedAt: null,
       } });
       if (autopilot && !clip.youtubeId) {

@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { qualityAllowsUpload, readRenderSnapshot } from "./quality";
+import { exportQualityStatus, qualityAllowsUpload, readRenderSnapshot } from "./quality";
 import { inspectExport } from "./pipeline/quality-check";
 import type { Segment } from "./pipeline/types";
 
@@ -12,10 +12,11 @@ export async function ensureClipQuality(id: string) {
     const clip = await db.clip.findUnique({ where: { id }, include: { video: { select: { transcripts: { take: 1 } } } } });
     if (!clip || clip.status !== "done" || !clip.filePath || clip.qualityStatus !== "pending") return;
     const segments = JSON.parse(clip.video.transcripts[0]?.segments ?? "[]") as Segment[];
-    const report = await inspectExport({ file: clip.filePath, clip, segments, snapshot: readRenderSnapshot(clip.renderSnapshot) });
+    const snapshot = readRenderSnapshot(clip.renderSnapshot);
+    const report = await inspectExport({ file: clip.filePath, clip, segments, snapshot });
     await db.clip.updateMany({
       where: { id, renderVersion: clip.renderVersion, status: "done", qualityStatus: "pending" },
-      data: { qualityReport: JSON.stringify(report), qualityStatus: report.technicalFailure ? "failed" : report.issues.length ? "review" : "passed" },
+      data: { qualityReport: JSON.stringify(report), qualityStatus: exportQualityStatus(report, snapshot?.settings.skipManualReview === true) },
     });
   })();
   running.set(id, work);
