@@ -50,6 +50,24 @@ function Invoke-Node([string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "Node command failed (exit code $LASTEXITCODE)." }
 }
 
+function Test-AppDependencies {
+    # Checking the CLI file alone misses broken links or files inside pnpm packages.
+    # Keep this check separate from migrations so database errors don't trigger a reinstall.
+    $probe = @'
+try {
+    const { createRequire } = require('node:module');
+    const fromPrisma = createRequire(require.resolve('prisma/package.json'));
+    fromPrisma('@prisma/engines');
+    require('next/package.json');
+} catch (error) {
+    console.log(error.message);
+    process.exitCode = 1;
+}
+'@
+    & $node '-e' $probe | Out-Host
+    return $LASTEXITCODE -eq 0
+}
+
 function Get-BuildFingerprint {
     $files = @(Get-Item -LiteralPath @(
         'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'next.config.ts', 'postcss.config.mjs'
@@ -153,13 +171,25 @@ try {
     $fingerprint = Get-BuildFingerprint
     $next = 'node_modules/next/dist/bin/next'
     $prisma = 'node_modules/prisma/build/index.js'
-    $needsBuild = !(Test-Path -LiteralPath $stamp) -or
+    $repairDependencies = (Test-Path -LiteralPath 'node_modules') -and
+        (!(Test-Path -LiteralPath $next) -or !(Test-Path -LiteralPath $prisma) -or !(Test-AppDependencies))
+    $needsBuild = $repairDependencies -or !(Test-Path -LiteralPath $stamp) -or
         ([string](Get-Content -LiteralPath $stamp -Raw)).Trim() -ne $fingerprint -or
         !(Test-Path -LiteralPath $next) -or !(Test-Path -LiteralPath $prisma) -or
         !(Test-Path -LiteralPath '.next/BUILD_ID')
     if ($needsBuild) {
-        Write-SetupStage 'Installing app dependencies...'
-        Invoke-Node @($npm, 'exec', '--yes', '--package=pnpm@11.10.0', '--', 'pnpm', 'install', '--frozen-lockfile', '--prefer-offline')
+        if (Test-Path -LiteralPath $stamp) { Remove-Item -LiteralPath $stamp }
+        $install = @($npm, 'exec', '--yes', '--package=pnpm@11.10.0', '--', 'pnpm', 'install', '--frozen-lockfile')
+        if ($repairDependencies) {
+            Write-SetupStage 'Repairing missing or damaged app dependencies...'
+            # Node removes junctions themselves, leaving their targets intact.
+            Invoke-Node @('-e', "require('node:fs').rmSync('node_modules', {recursive:true, force:true, maxRetries:3})")
+            Invoke-Node ($install + '--force')
+        }
+        else {
+            Write-SetupStage 'Installing app dependencies...'
+            Invoke-Node ($install + '--prefer-offline')
+        }
         Write-SetupStage 'Generating the database client...'
         Invoke-Node @($prisma, 'generate')
     }
