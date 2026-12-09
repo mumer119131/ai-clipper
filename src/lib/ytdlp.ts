@@ -38,11 +38,11 @@ export function isYoutubeUrl(url: string): boolean {
   return YT_URL_RE.test(url.trim());
 }
 
-export async function fetchYoutubeInfo(url: string): Promise<YoutubeInfo> {
+export async function fetchYoutubeInfo(url: string, signal?: AbortSignal): Promise<YoutubeInfo> {
   const { stdout } = await exec(
     "yt-dlp",
     ["--dump-json", "--no-playlist", "--no-download", url.trim()],
-    { maxBuffer: 64 * 1024 * 1024, timeout: 60_000 },
+    { maxBuffer: 64 * 1024 * 1024, timeout: 60_000, signal, windowsHide: true },
   );
   return JSON.parse(stdout);
 }

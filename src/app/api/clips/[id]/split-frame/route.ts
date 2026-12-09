@@ -1,9 +1,7 @@
-import { mkdtemp, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { stat } from "node:fs/promises";
 import { db } from "@/lib/db";
-import { downloadSegment, isRenderedPath } from "@/lib/pipeline/download";
-import { sourceFrame } from "@/lib/pipeline/source-frame";
+import { isRenderedPath } from "@/lib/pipeline/download";
+import { sourceFrame, sourceFrameFailure, youtubeSourceFrame } from "@/lib/pipeline/source-frame";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -17,26 +15,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   const offset = duration * (0.12 + 0.75 * Math.random());
   const raw = clip.rawPath ?? (isRenderedPath(clip.filePath) ? null : clip.filePath);
-  let scratch: string | undefined;
   try {
-    let source = raw;
-    let seek = offset;
-    if (!source || !(await stat(source).then((file) => file.isFile(), () => false))) {
-      if (!/^[\w-]{11}$/.test(clip.video.ytId)) throw new Error("Missing YouTube source");
-      scratch = await mkdtemp(path.join(tmpdir(), "ai-clipper-frame-"));
-      source = path.join(scratch, "sample.mp4");
-      seek = Math.min(0.45, offset);
-      const start = clip.start + offset - seek;
-      await downloadSegment({
-        url: `https://www.youtube.com/watch?v=${clip.video.ytId}`,
-        start, end: Math.min(clip.end, start + 2), outPath: source,
-        preview: true, maxAttempts: 1, signal: req.signal,
-      });
+    if (raw && await stat(raw).then(file => file.isFile(), () => false)) {
+      return await sourceFrame(raw, offset, req.signal);
     }
-    return await sourceFrame(source, seek, req.signal);
-  } catch {
-    return Response.json({ error: "Could not load a source frame. Try another frame." }, { status: 502 });
-  } finally {
-    if (scratch) await rm(scratch, { recursive: true, force: true }).catch(() => {});
+    const start = clip.start + Math.max(0, offset - 0.45);
+    return await youtubeSourceFrame(clip.video.ytId, start, Math.min(clip.end, start + 2), req.signal);
+  } catch (error) {
+    return sourceFrameFailure(error, req.signal);
   }
 }
