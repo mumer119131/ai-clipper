@@ -91,10 +91,10 @@ export function YoutubeQueue({ videoId, clips, paused, onChanged }: {
               <div className="min-w-0 flex-1 basis-48">
                 <p className="font-medium [overflow-wrap:anywhere]">{clip.title}</p>
                 <p className="text-sm text-muted-foreground">
-                  {upload.status === "pending" && !qualityAllowsUpload(clip.qualityStatus)
+                  {upload.status === "pending" && !upload.hasSession && !upload.videoUrl && !qualityAllowsUpload(clip.qualityStatus)
                     ? "Held for quality review" : uploadLabel(upload)}{upload.slot ? ` · ${formatPkt(Date.parse(upload.slot))}` : ""}
                 </p>
-                {upload.status === "pending" && !qualityAllowsUpload(clip.qualityStatus) &&
+                {upload.status === "pending" && !upload.hasSession && !upload.videoUrl && !qualityAllowsUpload(clip.qualityStatus) &&
                   <Link href="/review" className="inline-flex min-h-11 items-center text-sm text-primary underline">Review export</Link>}
                 {upload.error && <p className="mt-1 text-sm text-muted-foreground">{upload.error}</p>}
                 {!paused && Date.parse(upload.nextAttempt) > YOUTUBE_RETRY_NOW &&

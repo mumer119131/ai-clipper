@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { readAutopilot } from "@/lib/autopilot";
 import { deletingProjects, manualYoutubeUploads, schedulingYoutubeClips } from "@/lib/pipeline/project-activity";
+import { youtubeCanQueue } from "@/lib/publishing-plan";
+import { qualityAllowsUpload } from "@/lib/quality";
 import { availableYoutubeSlots, canScheduleExport, youtubeClipDestination, type YoutubeScheduleSettings } from "@/lib/pipeline/youtube-schedule";
 import { YOUTUBE_RETRY_NOW } from "@/lib/youtube-quota";
 import {
@@ -150,10 +152,10 @@ export async function scheduleYoutubeExports(videoId: string, channelId: string,
           publishingPaused: true,
           creatorChannelId: true,
           clips: {
-            where: { id: { in: clipIds }, status: "done", qualityStatus: { in: ["passed", "approved"] }, youtubeUpload: { is: null } },
+            where: { id: { in: clipIds }, status: "done", youtubeUpload: { is: null } },
             orderBy: [{ score: "desc" }, { start: "asc" }, { id: "asc" }],
             select: {
-              id: true, status: true, filePath: true, youtubeId: true, youtubeUrl: true, scheduledAt: true,
+              id: true, status: true, qualityStatus: true, filePath: true, youtubeId: true, youtubeUrl: true, scheduledAt: true,
               youtubeUpload: { select: { clipId: true } },
             },
           },
@@ -168,10 +170,12 @@ export async function scheduleYoutubeExports(videoId: string, channelId: string,
         return { ok: false, message: "The YouTube connection changed. Refresh this page before scheduling." };
       }
 
+      let heldForReview = 0;
       for (const clip of video.clips) {
-        if (!canScheduleExport(clip) || manualYoutubeUploads.has(clip.id) || schedulingYoutubeClips.has(clip.id)) continue;
+        if (!youtubeCanQueue(clip.qualityStatus, mode) || !canScheduleExport(clip) || manualYoutubeUploads.has(clip.id) || schedulingYoutubeClips.has(clip.id)) continue;
         schedulingYoutubeClips.add(clip.id);
         locked.push(clip.id);
+        if (!qualityAllowsUpload(clip.qualityStatus)) heldForReview++;
       }
       if (!locked.length) return { ok: true, message: "No finished clips are available to schedule." };
 
@@ -188,7 +192,7 @@ export async function scheduleYoutubeExports(videoId: string, channelId: string,
         })),
       });
       const clips = count === 1 ? "clip" : "clips";
-      return { ok: true, count, message: `Queued ${count} ${clips} for YouTube.${video.publishingPaused ? " Resume uploads in the YouTube queue when ready." : ""}` };
+      return { ok: true, count, heldForReview, message: `Queued ${count} ${clips} for YouTube.${heldForReview ? ` ${heldForReview} waiting for quality approval.` : ""}${video.publishingPaused ? " Resume uploads in the YouTube queue when ready." : ""}` };
     });
     if (result.ok) revalidatePath(`/videos/${videoId}`);
     return result;

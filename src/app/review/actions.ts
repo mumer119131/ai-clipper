@@ -18,7 +18,10 @@ export async function checkQuality(id: string) {
 export async function reviewExport(id: string, version: string | null, decision: "approve" | "reject") {
   if (!["approve", "reject"].includes(decision)) return { ok: false, message: "Choose a review decision." };
   const { active } = await getCreatorChannels();
-  const clip = await db.clip.findFirst({ where: { id, renderVersion: version, status: "done", video: { creatorChannelId: active.id } } });
+  const clip = await db.clip.findFirst({
+    where: { id, renderVersion: version, status: "done", video: { creatorChannelId: active.id } },
+    include: { youtubeUpload: { select: { status: true } }, video: { select: { publishingPaused: true } } },
+  });
   if (!clip) return { ok: false, message: "The export changed. Refresh and review the new version." };
   const report = readQualityReport(clip.qualityReport);
   if (!report || clip.qualityStatus === "pending" || (decision === "approve" && report.technicalFailure)) {
@@ -31,7 +34,20 @@ export async function reviewExport(id: string, version: string | null, decision:
   });
   revalidatePath("/review");
   revalidatePath(`/videos/${clip.videoId}`);
-  return { ok: Boolean(result.count), message: result.count
-    ? decision === "approve" ? "Export approved. Its queued upload can continue." : "Export held from publishing."
-    : "The export changed. Refresh and review again." };
+  if (!result.count) return { ok: false, message: "The export changed. Refresh and review again." };
+  if (decision === "reject") return { ok: true, message: "Export held from publishing." };
+
+  const upload = clip.youtubeUpload;
+  if (!upload && !clip.youtubeId && !clip.youtubeUrl) {
+    return { ok: true, message: "Export approved. To schedule it on YouTube, use Schedule all in the project's exports." };
+  }
+  if (upload?.status === "attention") {
+    return { ok: true, message: "Export approved. Check the YouTube queue for the upload error and retry when it is resolved." };
+  }
+  if (upload?.status === "pending") {
+    return { ok: true, message: clip.video.publishingPaused
+      ? "Export approved. Resume publishing to continue its queued upload."
+      : "Export approved. YouTube will process its queued upload." };
+  }
+  return { ok: true, message: "Export approved." };
 }
