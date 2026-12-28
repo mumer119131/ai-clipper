@@ -79,6 +79,7 @@ export function statsSounds(data: Stats) {
     }
     return cues.reverse();
   });
+  sounds.unshift({ frame: titleHoldFrames, file: "title-swish.wav", duration: introFrames - titleHoldFrames });
   if (data.subscribeAnimation === "buttons") {
     const start = outroStart(data);
     const length = statsFrames(data) - start;
