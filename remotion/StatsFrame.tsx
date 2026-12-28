@@ -24,6 +24,29 @@ function titleLines(title: string) {
   return lines;
 }
 
+const medals = [
+  { front: "linear-gradient(115deg, #efac20, #ffe68c 32%, #f8c23f 60%, #d69410)", side: "#ae6b07", top: "#ffeb9e", ink: "#543302" },
+  { front: "linear-gradient(115deg, #adb9ca, #f1f5fa 32%, #c2cedc 60%, #97a6ba)", side: "#75869f", top: "#e4ebf4", ink: "#293953" },
+  { front: "linear-gradient(115deg, #c47a48, #f3b886 32%, #d48b55 60%, #ac5c30)", side: "#803f22", top: "#f6c194", ink: "#48210e" },
+];
+
+function WinnerCrown({ seconds }: { seconds: number }) {
+  if (seconds < 0) return null;
+  const arrival = ease(seconds / 0.24);
+  const bounce = Math.sin(Math.PI * ease((seconds - 0.24) / 0.23));
+  return <svg viewBox="0 0 100 72" aria-hidden style={{
+    position: "absolute", width: "10cqw", left: "15cqw", top: "5cqw", height: "7.2cqw", zIndex: 1,
+    opacity: ease(seconds / 0.12), transformOrigin: "50% 100%",
+    transform: `translateY(${-3 * (1 - arrival) - bounce}cqw) rotate(${-14 + 8 * arrival}deg) scale(${0.55 + 0.45 * arrival})`,
+  }}>
+    <path d="M15 54 7 17 32 35 50 7 68 35 93 17 85 54Z" fill="#ffcc3e" stroke="#a56204" strokeWidth="3" strokeLinejoin="round" />
+    <path d="M15 54 7 17 32 35 38 54ZM85 54 93 17 68 35 62 54Z" fill="#efa514" />
+    <rect x="14" y="53" width="72" height="12" rx="5" fill="#ffdc69" stroke="#a56204" strokeWidth="3" />
+    {[7, 50, 93].map(x => <circle key={x} cx={x} cy={x === 50 ? 7 : 17} r="5" fill="#ffe88b" stroke="#a56204" strokeWidth="2.5" />)}
+    <path d="m50 26 7 10-7 10-7-10Z" fill="#fff7c1" />
+  </svg>;
+}
+
 export function StatsFrame({ data, frame, picture }: {
   data: Stats;
   frame: number;
@@ -31,7 +54,8 @@ export function StatsFrame({ data, frame, picture }: {
 }) {
   const items = [...data.items].sort((a, b) => a.value - b.value);
   const last = items.length - 1;
-  const scale = data.title.length > 32 || items.some(item => item.name.length > 14) ? 61 : 68;
+  const longLabels = data.title.length > 32 || titleLines(data.title).length > 2 || items.some(item => item.name.length > 14);
+  const scale = longLabels ? 54 : 62;
   const centered = 1 - ease((frame - titleHoldFrames) / (introFrames - titleHoldFrames));
   const alignment: React.CSSProperties = {
     position: "relative", width: "max-content", maxWidth: "100%",
@@ -67,19 +91,21 @@ export function StatsFrame({ data, frame, picture }: {
             const height = scale * item.value / items[last].value * growth;
             const rank = items.length - items.findLastIndex(other => other.value === item.value);
             const active = index === current;
-            const face = active ? "#2358ed" : "#435470";
+            const medal = medals[rank - 1];
+            const face = medal?.front ?? (active ? "linear-gradient(#2358ed, #1745ce)" : "linear-gradient(#435470, #2a3854)");
             return <div key={index} style={{ ...space, transform: `translate3d(${index * 46 - exit * 24}cqw,51cqw,0)` }}>
               <div style={{ position: "absolute", width: "44cqw", height: "33cqw", left: "-28cqw", top: "-16.5cqw",
                 background: "radial-gradient(ellipse, #14223f65, transparent 71%)", transform: "rotateX(90deg)" }} />
               <div style={{ ...space, bottom: 0, left: "-13cqw", width: "26cqw", height: height + "cqw" }}>
-                <div style={{ position: "absolute", inset: 0, background: `linear-gradient(${face}, ${active ? "#1745ce" : "#2a3854"})`, transform: "translateZ(13cqw)", overflow: "hidden" }}>
-                  <div style={{ fontFamily: condensed, fontWeight: 800, color: "#fff", fontSize: "10cqw", textAlign: "center", paddingTop: "3cqw", opacity: height >= 16 ? 1 : 0 }}>#{rank}</div>
+                <div style={{ position: "absolute", inset: 0, background: face, transform: "translateZ(13cqw)", overflow: "hidden" }}>
+                  <div style={{ fontFamily: condensed, fontWeight: 800, color: medal?.ink ?? "#fff", fontSize: "10cqw", textAlign: "center", paddingTop: "3cqw", opacity: height >= 16 ? 1 : 0 }}>#{rank}</div>
                 </div>
-                <div style={{ position: "absolute", inset: 0, background: active ? "#1236a6" : "#1a273f", transform: "rotateY(90deg) translateZ(13cqw)" }} />
-                <div style={{ position: "absolute", width: "100%", height: "26cqw", top: "-13cqw", background: active ? "#719aff" : "#91a1bb", transform: "rotateX(90deg)" }} />
+                <div style={{ position: "absolute", inset: 0, background: medal?.side ?? (active ? "#1236a6" : "#1a273f"), transform: "rotateY(90deg) translateZ(13cqw)" }} />
+                <div style={{ position: "absolute", width: "100%", height: "26cqw", top: "-13cqw", background: medal?.top ?? (active ? "#719aff" : "#91a1bb"), transform: "rotateX(90deg)" }} />
               </div>
-              <div style={{ position: "absolute", width: "40cqw", left: "-20cqw", bottom: height + 7 + "cqw", textAlign: "center", transformOrigin: "bottom center",
+              <div style={{ position: "absolute", width: "40cqw", paddingTop: "11cqw", left: "-20cqw", bottom: height + 7 + "cqw", textAlign: "center", transformOrigin: "bottom center",
                 transform: `rotateY(${-yaw}deg) rotateX(${-pitch}deg)` }}>
+                {rank === 1 && <WinnerCrown seconds={(time - index - data.growthFraction) * data.secondsPerItem} />}
                 <div style={{ width: "15cqw", height: "15cqw", borderRadius: "50%", border: ".65cqw solid white", boxSizing: "border-box", margin: "0 auto 1.6cqw", overflow: "hidden", display: "grid", placeItems: "center", fontSize: "7cqw", fontWeight: 800, background: "#ced9ec", boxShadow: "0 .6cqw 1.6cqw #1a273f22" }}>
                   {item.image ? picture(item.image) : Array.from(item.name)[0]}
                 </div>
