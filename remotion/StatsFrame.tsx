@@ -1,5 +1,7 @@
 import React from "react";
-import { growthFraction, statsFps, type Stats } from "../src/lib/stats";
+import { SubscribeArtwork } from "../src/components/subscribe-artwork";
+import { subscribeMotion } from "../src/lib/subscribe-animation";
+import { outroStart, statsFrames, statsFps, type Stats } from "../src/lib/stats";
 
 const number = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 4 });
 const condensed = '"Clip Barlow Condensed", sans-serif';
@@ -19,11 +21,14 @@ export function StatsFrame({ data, frame, picture }: {
   const scale = data.title.length > 32 || items.some(item => item.name.length > 14) ? 61 : 68;
   const time = frame / statsFps / data.secondsPerItem;
   const current = Math.min(Math.floor(time), last);
-  const step = ease((time - current) / 0.68);
+  const step = ease((time - current) / Math.min(0.68, data.growthFraction));
   const camera = current === 0 ? 0 : current - 1 + step;
   const yaw = -27 + 9 * ease(time / items.length);
   const pitch = -14 + 5 * ease(time / items.length);
   const travel = camera * 46 - Math.min(1, camera) * 21;
+  const start = outroStart(data);
+  const progress = (frame - start) / Math.max(1, statsFrames(data) - start);
+  const motion = subscribeMotion(progress);
   const grid = "linear-gradient(#76869a35 .18cqw, transparent .18cqw)";
   return <div style={{ containerType: "inline-size", width: "100%", height: "100%", position: "relative", overflow: "hidden",
     background: "linear-gradient(#faf9f5 42%, #e4e8ec)", fontFamily: '"Clip Inter", sans-serif', color: "#142137", lineHeight: 1 }}>
@@ -35,7 +40,7 @@ export function StatsFrame({ data, frame, picture }: {
         {items.map((item, index) => {
           if (index > current || index < current - 2) return null;
           const exit = ease(camera - index - 1);
-          const growth = ease((time - index) / growthFraction);
+          const growth = ease((time - index) / data.growthFraction);
           const height = scale * item.value / items[last].value * growth;
           const rank = items.length - items.findLastIndex(other => other.value === item.value);
           const active = index === current;
@@ -68,5 +73,14 @@ export function StatsFrame({ data, frame, picture }: {
       </div>
       <div style={{ fontWeight: 800, marginTop: "2.3cqw", fontSize: data.title.length > 32 ? "5.5cqw" : "8cqw", lineHeight: 1.03, letterSpacing: "-.38cqw", overflowWrap: "anywhere", textWrap: "balance" }}>{data.title}</div>
     </div>
+    {data.channelName && <div style={{ position: "absolute", bottom: "12cqw", width: "100%", textAlign: "center",
+      fontWeight: 700, fontSize: "3.6cqw", color: "#34435a" }}>{data.channelName}</div>}
+    {data.subscribeAnimation !== "none" && frame >= start && (
+      <div style={{ position: "absolute", bottom: "8cqw", left: "6cqw", width: "88cqw", height: "19cqw",
+        borderRadius: "4cqw", background: "#101816", opacity: motion.opacity,
+        transform: `translateY(${motion.lift / 10.8}cqw) scale(${motion.scale})` }}>
+        <SubscribeArtwork style={data.subscribeAnimation} handle={data.channelName} color="#99E8C7" tapped={motion.tapped} />
+      </div>
+    )}
   </div>;
 }

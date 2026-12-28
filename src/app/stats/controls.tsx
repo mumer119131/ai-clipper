@@ -1,0 +1,65 @@
+import { Switch } from "@/components/ui/switch";
+import { SUBSCRIBE_STYLES } from "@/lib/subscribe-animation";
+import type { Stats } from "@/lib/stats";
+
+function Range({ label, value, min, max, step, unit, change }: {
+  label: string; value: number; min: number; max: number; step: number; unit: string; change: (n: number) => void;
+}) {
+  return <label className="grid gap-2 text-sm">
+    <span className="flex justify-between gap-2">{label}<span className="tabular-nums text-primary">{value}{unit}</span></span>
+    <input className="w-full accent-primary" type="range" min={min} max={max} step={step} value={value} onChange={event => change(Number(event.target.value))} />
+  </label>;
+}
+
+const selectStyle = "mt-2 block h-11 w-full rounded-lg border border-border bg-card px-3";
+export function StatsControls({ data, update, audio, chooseAudio }: {
+  data: Stats; update: (next: Stats) => void; audio: File | null; chooseAudio: (file: File | null) => void;
+}) {
+  const patch = (changes: Partial<Stats>) => update({ ...data, ...changes });
+  return <div className="divide-y divide-border border-y border-border text-sm">
+    <details>
+      <summary className="cursor-pointer py-4 font-semibold">Animation speed</summary>
+      <div className="grid gap-5 pb-5">
+        <Range label="Time per entry" value={data.secondsPerItem} min={1} max={5} step={0.1} unit="s" change={secondsPerItem => patch({ secondsPerItem })} />
+        <Range label="Time spent growing" value={Math.round(data.growthFraction * 100)} min={40} max={95} step={1} unit="%" change={v => patch({ growthFraction: v / 100 })} />
+        <Range label="Extra time on #1" value={data.winnerHold} min={1.5} max={6} step={0.5} unit="s" change={winnerHold => patch({ winnerHold })} />
+      </div>
+    </details>
+    <details>
+      <summary className="cursor-pointer py-4 font-semibold">Music and sound effects</summary>
+      <div className="grid gap-5 pb-5">
+        <div className="flex items-center justify-between"><label htmlFor="ticks">Counter ticks</label>
+          <Switch id="ticks" checked={data.soundEffects} onCheckedChange={soundEffects => patch({ soundEffects })} /></div>
+        <div className="flex items-center justify-between"><label htmlFor="podium">Top 3 chimes and winner reveal</label>
+          <Switch id="podium" checked={data.podiumSounds} onCheckedChange={podiumSounds => patch({ podiumSounds })} /></div>
+        <Range label="Effects volume" min={0} max={100} step={1} value={Math.round(data.effectsVolume * 100)} unit="%" change={v => patch({ effectsVolume: v / 100 })} />
+        <label>Background track
+          <select className={selectStyle} value={data.background} onChange={e => patch({ background: e.target.value as Stats["background"] })}>
+            <option value="none">Off</option><option value="pulse">Pulse · Instrumental</option><option value="custom">My audio file</option>
+          </select>
+        </label>
+        {data.background === "custom" && <label className="grid min-w-0 gap-2 text-xs text-muted-foreground">
+          {audio?.name ?? "MP3, WAV or M4A · Up to 25 MB"}
+          <input type="file" className="max-w-full file:mr-3 file:rounded-lg file:bg-muted file:p-3 file:text-foreground" accept=".mp3,.wav,.m4a"
+            onChange={e => chooseAudio(e.target.files?.[0] ?? null)} />
+        </label>}
+        {data.background !== "none" && <Range label="Track volume" min={0} max={100} step={1} value={Math.round(data.backgroundVolume * 100)} unit="%" change={v => patch({ backgroundVolume: v / 100 })} />}
+      </div>
+    </details>
+    <details>
+      <summary className="cursor-pointer py-4 font-semibold">Channel and ending</summary>
+      <div className="grid gap-5 pb-5">
+        <label>Channel name at the bottom
+          <input className="mt-2 block border border-border bg-card" placeholder="@yourchannel" maxLength={32} value={data.channelName} onChange={e => patch({ channelName: e.target.value })} />
+        </label>
+        <label>Subscribe + follow animation
+          <select className={selectStyle} value={data.subscribeAnimation} onChange={e => patch({ subscribeAnimation: e.target.value as Stats["subscribeAnimation"] })}>
+            <option value="none">Off</option>
+            {SUBSCRIBE_STYLES.map(style => <option key={style.id} value={style.id}>{style.name}</option>)}
+          </select>
+        </label>
+        {data.subscribeAnimation !== "none" && <Range label="Ending duration" min={2} max={6} step={0.5} value={data.subscribeDuration} unit="s" change={subscribeDuration => patch({ subscribeDuration })} />}
+      </div>
+    </details>
+  </div>;
+}

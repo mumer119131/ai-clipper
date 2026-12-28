@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Loader2, Pause, Play, Upload, Plus, X, ImagePlus, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
+import { StatsControls } from "./controls";
 import "./stats.css";
-import { sampleStats, statsFps, statsFrames, statsSounds, statsSchema, type Stats } from "@/lib/stats";
+import { backgroundGain, outroStart, sampleStats, statsFps, statsFrames, statsSounds, statsSchema, type Stats } from "@/lib/stats";
 import { StatsFrame } from "../../../remotion/StatsFrame";
 
 const example = JSON.stringify(sampleStats, null, 2);
@@ -31,12 +31,14 @@ async function portrait(source: string, files: File[], signal: AbortSignal) {
   }
 }
 
-function Preview({ data }: { data: Stats }) {
+function Preview({ data, audio }: { data: Stats; audio: File | null }) {
   const frames = statsFrames(data);
-  const [frame, setFrame] = useState(frames - 1);
+  const still = data.subscribeAnimation === "none" ? frames - 1 : Math.floor((outroStart(data) + frames) / 2);
+  const [frame, setFrame] = useState(still);
+  const firstPlay = useRef(true);
   const [playing, setPlaying] = useState(false);
   const cues = useMemo(() => statsSounds(data), [data]);
-  const position = useRef(frames - 1);
+  const position = useRef(still);
   useEffect(() => {
     if (!playing) return;
     const start = performance.now();
@@ -45,14 +47,28 @@ function Preview({ data }: { data: Stats }) {
     for (const { file } of cues) {
       if (!sounds.has(file)) sounds.set(file, new Audio("/stats/" + file));
     }
+    const url = data.background === "custom" && audio ? URL.createObjectURL(audio) : null;
+    const track = url ?? (data.background === "pulse" ? "/stats/pulse.mp3" : "");
+    const music = track ? new Audio(track) : null;
+    if (music) {
+      music.loop = true;
+      music.volume = backgroundGain(data, initial);
+      music.onloadedmetadata = () => { music.currentTime = initial / statsFps % music.duration; };
+      void music.play().catch(() => {});
+    }
     let previous = initial - 1;
     let animation: number;
     function tick() {
       const next = (initial + Math.floor((performance.now() - start) * statsFps / 1000)) % frames;
-      if (next < previous) previous = -1;
+      if (next < previous) {
+        previous = -1;
+        if (music) music.currentTime = 0;
+      }
+      if (music) music.volume = backgroundGain(data, next);
       for (const cue of cues) {
         if (cue.frame <= previous || cue.frame > next || next - cue.frame > 3) continue;
         const audio = sounds.get(cue.file)!;
+        audio.volume = data.effectsVolume;
         audio.currentTime = 0;
         void audio.play().catch(() => {});
       }
@@ -64,8 +80,10 @@ function Preview({ data }: { data: Stats }) {
     return () => {
       cancelAnimationFrame(animation);
       sounds.forEach(audio => audio.pause());
+      music?.pause();
+      if (url) URL.revokeObjectURL(url);
     };
-  }, [playing, frames, cues]);
+  }, [playing, frames, cues, data, audio]);
   return <div className="mx-auto w-full max-w-[min(354px,34vh)]">
     <div className="aspect-[9/16] overflow-hidden rounded-xl bg-[#faf9f5] shadow-xl">
       <StatsFrame data={data} frame={frame} picture={src =>
@@ -74,17 +92,19 @@ function Preview({ data }: { data: Stats }) {
     </div>
     <div className="mt-3 flex items-center gap-3">
       <Button variant="secondary" size="icon" aria-label={playing ? "Pause" : "Play"} onClick={() => {
-        if (frame === frames - 1) position.current = 0;
+        if (!playing && (frame === frames - 1 || firstPlay.current)) position.current = 0;
+        firstPlay.current = false;
         setPlaying(!playing);
       }}>{playing ? <Pause /> : <Play />}</Button>
       <input className="min-w-0 flex-1 accent-primary" aria-label="Preview frame" type="range" min={0} max={frames - 1}
-        value={frame} onChange={event => { setPlaying(false); position.current = Number(event.target.value); setFrame(position.current); }} />
+        value={frame} onChange={event => { setPlaying(false); firstPlay.current = false; position.current = Number(event.target.value); setFrame(position.current); }} />
       <span className="text-xs tabular-nums">{(frame / statsFps).toFixed(1)} / {(frames / statsFps).toFixed(1)}s</span>
     </div>
   </div>;
 }
 
 export default function StatsPage() {
+  const [audio, setAudio] = useState<File | null>(null);
   const [text, setText] = useState(example);
   const [files, setFiles] = useState<File[]>([]);
   const [data, setData] = useState<Stats | null>(null);
@@ -159,8 +179,10 @@ export default function StatsPage() {
     setRendering(true);
     setError("");
     try {
-      const response = await fetch("/api/stats", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data), signal: controller.signal });
+      const body = new FormData();
+      body.set("data", JSON.stringify(data));
+      if (data.background === "custom" && audio) body.set("audio", audio);
+      const response = await fetch("/api/stats", { method: "POST", body, signal: controller.signal });
       if (response.status === 409) {
         setError("Another stats video is rendering. Try again shortly.");
         return;
@@ -182,7 +204,7 @@ export default function StatsPage() {
       <div className="flex flex-wrap items-center gap-2">
         {rendering && <Button variant="outline" onClick={() => request.current?.abort()}>Cancel</Button>}
         {download ? <a className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground" href={download} download="stats-short.mp4"><Download size={16} /> Download MP4</a> :
-          <Button onClick={render} disabled={!data || loading || rendering}>{rendering ? <><Loader2 className="animate-spin" /> Rendering…</> : <><Film /> Render MP4</>}</Button>}
+          <Button onClick={render} disabled={!data || loading || rendering || (data.background === "custom" && !audio)}>{rendering ? <><Loader2 className="animate-spin" /> Rendering…</> : <><Film /> Render MP4</>}</Button>}
       </div>
     </div>
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(300px,1fr)] xl:gap-14">
@@ -212,10 +234,17 @@ export default function StatsPage() {
             <input className="mt-1 block text-xl font-semibold tracking-tight text-foreground" maxLength={54} value={draft.title}
               onChange={e => update({ ...draft, title: e.target.value })} />
           </label>
-          <div className="my-4 grid grid-cols-2 gap-5 text-xs text-muted-foreground">
-            <label>Unit<input className="mt-1 block border-b border-border text-sm text-foreground" value={draft.unit} maxLength={25} onChange={e => update({ ...draft, unit: e.target.value })} /></label>
-            <label>Seconds per entry<input className="mt-1 block border-b border-border text-sm text-foreground" type="number" min={1} max={5} step={0.1} value={draft.secondsPerItem || ""} onChange={e => update({ ...draft, secondsPerItem: Number(e.target.value) })} /></label>
-          </div>
+          <label className="my-4 block text-xs text-muted-foreground">Unit<input className="mt-1 block text-sm text-foreground" value={draft.unit} maxLength={25} onChange={e => update({ ...draft, unit: e.target.value })} /></label>
+          <StatsControls data={draft} update={update} audio={audio} chooseAudio={file => {
+            setDownload("");
+            if (file && (file.size > 25_000_000 || !/\.(mp3|wav|m4a)$/i.test(file.name))) {
+              setAudio(null);
+              setError("Select an MP3, WAV or M4A under 25 MB.");
+              return;
+            }
+            setError("");
+            setAudio(file);
+          }} />
           <div className="stats-row mt-7 pb-2 text-xs font-medium text-muted-foreground"><span /><span>Name</span><span className="text-right">Value</span></div>
           {draft.items.map((item, index) => {
             function changeItem(patch: Partial<typeof item>) {
@@ -243,6 +272,7 @@ export default function StatsPage() {
           <button className={fileStyle + " mt-2 text-primary"} disabled={draft.items.length >= 25}
             onClick={() => update({ ...draft, items: [...draft.items, { name: "New entry", value: 1 }] })}><Plus size={16} /> Add entry</button>
         </>}
+        {jsonMode && draft.background === "custom" && !audio && <p className="mt-3 text-sm text-muted-foreground">Choose your track in Table → Music and sound effects.</p>}
         {error && <p role="alert" className="my-3 text-sm text-destructive">{error}</p>}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-muted-foreground">
           {jsonMode && <label className={fileStyle}><ImagePlus size={16} /> Add pictures
@@ -256,12 +286,7 @@ export default function StatsPage() {
       </fieldset>
       <section aria-label="Video preview" className="min-w-0 rounded-2xl border border-border bg-card px-4 py-5 lg:sticky lg:top-20">
         <div className="mb-4 flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground"><h2 className="text-sm font-medium text-foreground">Preview</h2>1080 × 1920 · 30 fps</div>
-        <div className="mb-4 flex items-center justify-between gap-3 px-1 text-sm">
-          <label htmlFor="stats-sound">Counter ticks</label>
-          <Switch id="stats-sound" checked={draft.soundEffects} disabled={rendering || loading || !data}
-            onCheckedChange={soundEffects => update({ ...draft, soundEffects })} />
-        </div>
-        {data ? <Preview key={statsFrames(data)} data={data} /> : <p className="py-20 text-center text-sm text-muted-foreground">{error ? "Check your ranking data." : "Loading ranking…"}</p>}
+        {data ? <Preview key={statsFrames(data)} data={data} audio={audio} /> : <p className="py-20 text-center text-sm text-muted-foreground">{error ? "Check your ranking data." : "Loading ranking…"}</p>}
       </section>
     </div>
   </div>;

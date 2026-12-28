@@ -1,3 +1,4 @@
+import { SUBSCRIBE_ANIMATIONS } from "./subscribe-animation";
 import { z } from "zod";
 
 const entry = z.object({
@@ -9,6 +10,15 @@ export const statsSchema = z.object({
   title: z.string().trim().min(1).max(54),
   unit: z.string().trim().min(1).max(25),
   soundEffects: z.boolean().default(true),
+  podiumSounds: z.boolean().default(true),
+  effectsVolume: z.number().min(0).max(1).default(0.8),
+  background: z.enum(["none", "pulse", "custom"]).default("none"),
+  backgroundVolume: z.number().min(0).max(1).default(0.25),
+  growthFraction: z.number().min(0.4).max(0.95).default(0.77),
+  winnerHold: z.number().min(1.5).max(6).default(1.5),
+  channelName: z.string().max(32).default(""),
+  subscribeAnimation: z.enum(SUBSCRIBE_ANIMATIONS).default("none"),
+  subscribeDuration: z.number().min(2).max(6).default(3),
   secondsPerItem: z.number().min(1).max(5).default(2),
   items: z.array(entry).min(2).max(25),
 });
@@ -18,7 +28,7 @@ export const renderStatsSchema = statsSchema.extend({
   })).min(2).max(25),
 });
 export type Stats = z.infer<typeof statsSchema>;
-export const sampleStats: Stats = {
+export const sampleStats = statsSchema.parse({
   title: "Most subscribed creators",
   unit: "Subscribers",
   secondsPerItem: 2,
@@ -30,25 +40,38 @@ export const sampleStats: Stats = {
     { name: "Orbit", value: 63000000, image: "/stats/orbit.jpg" },
     { name: "Sky Studio", value: 87000000, image: "/stats/sky.jpg" },
   ],
-};
+});
 export const statsFps = 30;
-export const statsFrames = (data: Stats) => Math.round((data.items.length * data.secondsPerItem + 1.5) * statsFps);
+export function outroStart(data: Stats) {
+  return Math.round((data.items.length * data.secondsPerItem + data.winnerHold) * statsFps);
+}
 
-export const growthFraction = 0.77;
+export function statsFrames(data: Stats) {
+  return outroStart(data) + (data.subscribeAnimation === "none" ? 0 : Math.round(data.subscribeDuration * statsFps));
+}
+
+export function backgroundGain(data: Stats, frame: number) {
+  return data.backgroundVolume * Math.min(1, frame / 9, (statsFrames(data) - frame) / statsFps);
+}
 
 export function statsSounds(data: Stats) {
-  if (!data.soundEffects) return [];
   const stride = statsFps * data.secondsPerItem;
-  return data.items.flatMap((_, index) => {
+  const values = data.items.map(item => item.value).sort((a, b) => a - b);
+  return values.flatMap((value, index) => {
     const start = Math.ceil(index * stride);
-    const end = Math.ceil(index * stride + growthFraction * stride);
-    const ticks = [];
-    // Work backward so the last click lands exactly when the counter settles.
-    for (let frame = end; frame > start; ) {
-      ticks.push({ frame, file: "tick.wav" });
-      const remaining = (end - frame) / (end - start);
-      frame -= Math.round(3 + 7 * remaining);
+    const end = Math.ceil(index * stride + data.growthFraction * stride);
+    const cues = [];
+    const rank = values.length - index;
+    const reward = data.podiumSounds && rank <= 3 && values[index + 1] !== value;
+    // Work backward so the last click or podium sound lands on the final value.
+    if (reward) cues.push({ frame: end, file: ["winner.wav", "silver.wav", "bronze.wav"][rank - 1], duration: rank === 1 ? 45 : 18 });
+    if (data.soundEffects) {
+      for (let frame = end; frame > start; ) {
+        if (!reward || frame !== end) cues.push({ frame, file: "tick.wav", duration: 2 });
+        const remaining = (end - frame) / (end - start);
+        frame -= Math.round(3 + 7 * remaining);
+      }
     }
-    return ticks.reverse();
+    return cues.reverse();
   });
 }
