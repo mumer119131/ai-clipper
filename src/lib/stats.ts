@@ -54,10 +54,12 @@ export function backgroundGain(data: Stats, frame: number) {
   return data.backgroundVolume * Math.min(1, frame / 9, (statsFrames(data) - frame) / statsFps);
 }
 
+export const buttonPresses = [0.46, 0.76] as const;
+
 export function statsSounds(data: Stats) {
   const stride = statsFps * data.secondsPerItem;
   const values = data.items.map(item => item.value).sort((a, b) => a - b);
-  return values.flatMap((value, index) => {
+  const sounds = values.flatMap((value, index) => {
     const start = Math.ceil(index * stride);
     const end = Math.ceil(index * stride + data.growthFraction * stride);
     const cues = [];
@@ -74,4 +76,12 @@ export function statsSounds(data: Stats) {
     }
     return cues.reverse();
   });
+  if (data.subscribeAnimation === "buttons") {
+    const start = outroStart(data);
+    const length = statsFrames(data) - start;
+    for (const at of buttonPresses) {
+      sounds.push({ frame: start + Math.ceil(length * at), file: "click.wav", duration: 3 });
+    }
+  }
+  return sounds;
 }

@@ -1,7 +1,7 @@
 import React from "react";
 import { SubscribeArtwork } from "../src/components/subscribe-artwork";
 import { subscribeMotion } from "../src/lib/subscribe-animation";
-import { outroStart, statsFrames, statsFps, type Stats } from "../src/lib/stats";
+import { buttonPresses, outroStart, statsFrames, statsFps, type Stats } from "../src/lib/stats";
 
 const number = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 4 });
 const condensed = '"Clip Barlow Condensed", sans-serif';
@@ -94,15 +94,14 @@ export function StatsFrame({ data, frame, picture }: {
 }
 
 function EndButtons({ progress }: { progress: number }) {
-  const subscribeAt = 0.46;
-  const followAt = 0.76;
-  const enter = ease((progress - 0.26) / 0.2);
-  const slide = ease((progress - 0.53) / 0.23);
+  const [subscribeAt, followAt] = buttonPresses;
+  const enter = ease((progress - (subscribeAt - 0.2)) / 0.2);
+  const slide = ease((progress - (followAt - 0.23)) / 0.23);
   const exit = ease((progress - 0.81) / 0.16);
   const x = 340 + 448 * slide + 70 * (1 - enter + exit);
   const y = 99 + 115 * (1 - enter + exit) + 42 * Math.sin(Math.PI * slide);
   return <svg viewBox="0 0 920 180" width="100%" height="100%" style={{ overflow: "visible" }} aria-hidden>
-    {[subscribeAt, followAt].map((at, index) => {
+    {buttonPresses.map((at, index) => {
       const elapsed = progress - at;
       const pressed = elapsed >= 0;
       const scale = 1 - 0.075 * Math.sin(Math.PI * ease(elapsed / 0.085));
