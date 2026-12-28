@@ -1,5 +1,5 @@
 import React from "react";
-import { statsFps, type Stats } from "../src/lib/stats";
+import { growthFraction, statsFps, type Stats } from "../src/lib/stats";
 
 const number = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 4 });
 const condensed = '"Clip Barlow Condensed", sans-serif';
@@ -35,7 +35,7 @@ export function StatsFrame({ data, frame, picture }: {
         {items.map((item, index) => {
           if (index > current || index < current - 2) return null;
           const exit = ease(camera - index - 1);
-          const growth = ease((time - index) / 0.77);
+          const growth = ease((time - index) / growthFraction);
           const height = scale * item.value / items[last].value * growth;
           const rank = items.length - items.findLastIndex(other => other.value === item.value);
           const active = index === current;

@@ -1,14 +1,22 @@
 import React from "react";
 import { StatsFrame } from "./StatsFrame";
-import { sampleStats, statsFps, statsFrames, type Stats } from "../src/lib/stats";
-import { Composition, Img, useCurrentFrame } from "remotion";
+import { sampleStats, statsFps, statsFrames, statsSounds, type Stats } from "../src/lib/stats";
+import { Audio, Composition, Img, Sequence, staticFile, useCurrentFrame } from "remotion";
 import { ClipVideo, useClipFonts } from "./ClipVideo";
 import { FPS, OUT_HEIGHT, OUT_WIDTH, clipFrames, defaultClipProps, openingFrames } from "./props";
 
 function StatsVideo({ data }: { data: Stats }) {
   useClipFonts("inter", "barlow");
-  return <StatsFrame data={data} frame={useCurrentFrame()} picture={src =>
-    <Img src={src} style={{ width: "100%", height: "100%", objectFit: "cover" }} />} />;
+  const frame = useCurrentFrame();
+  return <>
+    <StatsFrame data={data} frame={frame} picture={src =>
+      <Img src={src} style={{ width: "100%", height: "100%", objectFit: "cover" }} />} />
+    {statsSounds(data).map(cue => (
+      <Sequence key={cue.frame} from={cue.frame} durationInFrames={statsFps} layout="none">
+        <Audio src={staticFile("stats/" + cue.file)} />
+      </Sequence>
+    ))}
+  </>;
 }
 
 export const RemotionRoot: React.FC = () => {

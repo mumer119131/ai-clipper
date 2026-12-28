@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Loader2, Pause, Play, Upload, Plus, X, ImagePlus, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import "./stats.css";
-import { sampleStats, statsFps, statsFrames, statsSchema, type Stats } from "@/lib/stats";
+import { sampleStats, statsFps, statsFrames, statsSounds, statsSchema, type Stats } from "@/lib/stats";
 import { StatsFrame } from "../../../remotion/StatsFrame";
 
 const example = JSON.stringify(sampleStats, null, 2);
@@ -34,11 +35,37 @@ function Preview({ data }: { data: Stats }) {
   const frames = statsFrames(data);
   const [frame, setFrame] = useState(frames - 1);
   const [playing, setPlaying] = useState(false);
+  const cues = useMemo(() => statsSounds(data), [data]);
+  const position = useRef(frames - 1);
   useEffect(() => {
     if (!playing) return;
-    const timer = setInterval(() => setFrame(value => (value + 1) % frames), 1000 / statsFps);
-    return () => clearInterval(timer);
-  }, [playing, frames]);
+    const start = performance.now();
+    const initial = position.current;
+    const sounds = new Map<string, HTMLAudioElement>();
+    for (const { file } of cues) {
+      if (!sounds.has(file)) sounds.set(file, new Audio("/stats/" + file));
+    }
+    let previous = initial - 1;
+    let animation: number;
+    function tick() {
+      const next = (initial + Math.floor((performance.now() - start) * statsFps / 1000)) % frames;
+      if (next < previous) previous = -1;
+      for (const cue of cues) {
+        if (cue.frame <= previous || cue.frame > next || next - cue.frame > 3) continue;
+        const audio = sounds.get(cue.file)!;
+        audio.currentTime = 0;
+        void audio.play().catch(() => {});
+      }
+      position.current = previous = next;
+      setFrame(next);
+      animation = requestAnimationFrame(tick);
+    }
+    tick();
+    return () => {
+      cancelAnimationFrame(animation);
+      sounds.forEach(audio => audio.pause());
+    };
+  }, [playing, frames, cues]);
   return <div className="mx-auto w-full max-w-[min(354px,34vh)]">
     <div className="aspect-[9/16] overflow-hidden rounded-xl bg-[#faf9f5] shadow-xl">
       <StatsFrame data={data} frame={frame} picture={src =>
@@ -47,11 +74,11 @@ function Preview({ data }: { data: Stats }) {
     </div>
     <div className="mt-3 flex items-center gap-3">
       <Button variant="secondary" size="icon" aria-label={playing ? "Pause" : "Play"} onClick={() => {
-        if (frame === frames - 1) setFrame(0);
+        if (frame === frames - 1) position.current = 0;
         setPlaying(!playing);
       }}>{playing ? <Pause /> : <Play />}</Button>
       <input className="min-w-0 flex-1 accent-primary" aria-label="Preview frame" type="range" min={0} max={frames - 1}
-        value={frame} onChange={event => { setPlaying(false); setFrame(Number(event.target.value)); }} />
+        value={frame} onChange={event => { setPlaying(false); position.current = Number(event.target.value); setFrame(position.current); }} />
       <span className="text-xs tabular-nums">{(frame / statsFps).toFixed(1)} / {(frames / statsFps).toFixed(1)}s</span>
     </div>
   </div>;
@@ -228,7 +255,12 @@ export default function StatsPage() {
         </div>
       </fieldset>
       <section aria-label="Video preview" className="min-w-0 rounded-2xl border border-border bg-card px-4 py-5 lg:sticky lg:top-20">
-        <div className="mb-4 flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground"><h2 className="text-sm font-medium text-foreground">Preview</h2>1080 × 1920 · 30 fps · Silent</div>
+        <div className="mb-4 flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground"><h2 className="text-sm font-medium text-foreground">Preview</h2>1080 × 1920 · 30 fps</div>
+        <div className="mb-4 flex items-center justify-between gap-3 px-1 text-sm">
+          <label htmlFor="stats-sound">Sound effects</label>
+          <Switch id="stats-sound" checked={draft.soundEffects} disabled={rendering || loading || !data}
+            onCheckedChange={soundEffects => update({ ...draft, soundEffects })} />
+        </div>
         {data ? <Preview key={statsFrames(data)} data={data} /> : <p className="py-20 text-center text-sm text-muted-foreground">{error ? "Check your ranking data." : "Loading ranking…"}</p>}
       </section>
     </div>
