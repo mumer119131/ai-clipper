@@ -45,8 +45,17 @@ export const statsFps = 30;
 export const titleHoldFrames = Math.round(statsFps * 0.9);
 export const introFrames = titleHoldFrames + Math.round(statsFps * 0.7);
 
-export function outroStart(data: Stats) {
+export const pullbackFrames = statsFps;
+export const rankingHoldFrames = 2 * statsFps;
+export const rankingFadeFrames = 9;
+
+export function pullbackStart(data: Stats) {
   return introFrames + Math.round((data.items.length * data.secondsPerItem + data.winnerHold) * statsFps);
+}
+
+export function outroStart(data: Stats) {
+  const fade = data.subscribeAnimation === "none" ? 0 : rankingFadeFrames;
+  return pullbackStart(data) + pullbackFrames + rankingHoldFrames + fade;
 }
 
 export function statsFrames(data: Stats) {

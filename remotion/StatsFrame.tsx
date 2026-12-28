@@ -1,7 +1,7 @@
 import React from "react";
 import { SubscribeArtwork } from "../src/components/subscribe-artwork";
 import { subscribeMotion } from "../src/lib/subscribe-animation";
-import { buttonPresses, introFrames, titleHoldFrames, outroStart, statsFrames, statsFps, type Stats } from "../src/lib/stats";
+import { buttonPresses, introFrames, pullbackFrames, pullbackStart, rankingFadeFrames, titleHoldFrames, outroStart, statsFrames, statsFps, type Stats } from "../src/lib/stats";
 
 const number = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 4 });
 const condensed = '"Clip Barlow Condensed", sans-serif';
@@ -66,13 +66,19 @@ export function StatsFrame({ data, frame, picture }: {
   const current = Math.min(Math.floor(time), last);
   const step = ease((time - current) / Math.min(0.68, data.growthFraction));
   const camera = current === 0 ? 0 : current - 1 + step;
-  const yaw = -27 + 9 * ease(time / items.length);
-  const pitch = -14 + 5 * ease(time / items.length);
-  const travel = camera * 46 - Math.min(1, camera) * 21;
+  const wide = ease((frame - pullbackStart(data)) / pullbackFrames);
+  const close = 1 - wide;
+  const yaw = (-27 + 9 * ease(time / items.length)) * close - 6 * wide;
+  const pitch = (-14 + 5 * ease(time / items.length)) * close - 8 * wide;
+  // Interpolate in screen space to keep the winner in view even on long rankings.
+  const fit = Math.min(0.88, 94 / (items.length * 46));
+  const zoom = close + wide * fit;
+  const travel = (camera * 46 - Math.min(1, camera) * 21) * close + last * 23 * fit * wide;
+  const floor = 51 - wide * 12;
   const start = outroStart(data);
   const progress = (frame - start) / Math.max(1, statsFrames(data) - start);
   const hasEnding = data.subscribeAnimation !== "none";
-  const fade = hasEnding ? ease((frame - start + 9) / 9) : 0;
+  const fade = hasEnding ? ease((frame - start + rankingFadeFrames) / rankingFadeFrames) : 0;
   const lift = hasEnding ? ease((frame - start + 4) / 12) : 0;
   const motion = subscribeMotion(Math.min(0.9, Math.max(0, (progress - 0.14) / 0.86)));
   const grid = "linear-gradient(#76869a35 .18cqw, transparent .18cqw)";
@@ -80,20 +86,21 @@ export function StatsFrame({ data, frame, picture }: {
     background: "linear-gradient(#faf9f5 42%, #e4e8ec)", fontFamily: '"Clip Inter", sans-serif', color: "#142137", lineHeight: 1 }}>
     {fade < 1 && <div style={{ position: "absolute", inset: 0, opacity: 1 - fade }}>
       {reveal > 0 && <div style={{ position: "absolute", inset: "0", opacity: reveal, perspective: "255cqw", perspectiveOrigin: "50% 44%" }}>
-        <div style={{ ...space, left: "50%", top: "50%", transform: `rotateX(${pitch}deg) rotateY(${yaw}deg) translateX(${-travel}cqw)` }}>
-          <div style={{ position: "absolute", width: "600cqw", height: "340cqw", left: travel - 300 + "cqw", top: "-119cqw",
+        <div style={{ ...space, left: "50%", top: "50%", transform: `rotateX(${pitch}deg) rotateY(${yaw}deg)` }}>
+          <div style={{ position: "absolute", width: "600cqw", height: "340cqw", left: "-300cqw", top: floor - 170 + "cqw",
             transform: "rotateX(90deg)", backgroundImage: grid + ", " + grid.replace("(", "(90deg, "),
             backgroundPosition: -travel + "cqw 0", backgroundSize: "23cqw 23cqw", maskImage: "linear-gradient(transparent 25%, black 50%)" }} />
           {items.map((item, index) => {
-            if (index > current || index < current - 2) return null;
-            const exit = ease(camera - index - 1);
+            if (index > current || (wide === 0 && index < current - 2)) return null;
+            const exit = close * ease(camera - index - 1);
             const growth = ease((time - index) / data.growthFraction);
-            const height = scale * item.value / items[last].value * growth;
+            // Retain a common vertical scale so the comparison fills the portrait frame.
+            const height = (scale * close + 55 * wide) * item.value / items[last].value * growth / zoom;
             const rank = items.length - items.findLastIndex(other => other.value === item.value);
             const active = index === current;
             const medal = medals[rank - 1];
             const face = medal?.front ?? (active ? "linear-gradient(#2358ed, #1745ce)" : "linear-gradient(#435470, #2a3854)");
-            return <div key={index} style={{ ...space, transform: `translate3d(${index * 46 - exit * 24}cqw,51cqw,0)` }}>
+            return <div key={index} style={{ ...space, transform: `translate3d(${(index * 46 - exit * 24) * zoom - travel}cqw,${floor}cqw,0) scale3d(${zoom},${zoom},${zoom})` }}>
               <div style={{ position: "absolute", width: "44cqw", height: "33cqw", left: "-28cqw", top: "-16.5cqw",
                 background: "radial-gradient(ellipse, #14223f65, transparent 71%)", transform: "rotateX(90deg)" }} />
               <div style={{ ...space, bottom: 0, left: "-13cqw", width: "26cqw", height: height + "cqw" }}>
