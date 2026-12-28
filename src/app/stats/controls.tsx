@@ -52,7 +52,7 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
         <label>Channel name at the bottom
           <input className="mt-2 block border border-border bg-card" placeholder="@yourchannel" maxLength={32} value={data.channelName} onChange={e => patch({ channelName: e.target.value })} />
         </label>
-        <label>Subscribe + follow animation
+        <label>Subscribe + follow end screen
           <select className={selectStyle} value={data.subscribeAnimation} onChange={e => patch({ subscribeAnimation: e.target.value as Stats["subscribeAnimation"] })}>
             <option value="none">Off</option>
             {SUBSCRIBE_STYLES.map(style => <option key={style.id} value={style.id}>{style.name}</option>)}
