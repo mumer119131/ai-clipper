@@ -12,8 +12,8 @@ export function SubscribeArtwork({ style, handle, color, tapped = false, standal
       <text x="166" y={standalone ? 103 : 84} fontSize="37" fontWeight="800" fill="white">{invitation}</text>
       {!standalone && <text x="167" y="119" fontSize="22" fill="#C6D2CC">{subtitle}</text>}
     </> : style === "buttons" ? <>
-      <rect x="28" y="20" width="414" height="112" rx="28" fill={standalone ? "#DC1717" : "#F0F4F2"} /><rect x="478" y="20" width="414" height="112" rx="28" fill={color} />
-      <text x="235" y="87" textAnchor="middle" fontSize="31" fontWeight="800" fill={standalone ? "white" : "#101816"}>{tapped ? "SUBSCRIBED" : "SUBSCRIBE"}</text>
+      <rect x="28" y="20" width="414" height="112" rx="28" fill="#F0F4F2" /><rect x="478" y="20" width="414" height="112" rx="28" fill={color} />
+      <text x="235" y="87" textAnchor="middle" fontSize="31" fontWeight="800" fill="#101816">{tapped ? "SUBSCRIBED" : "SUBSCRIBE"}</text>
       <text x="685" y="87" textAnchor="middle" fontSize="31" fontWeight="800" fill="#101816">{tapped ? "FOLLOWING" : "+ FOLLOW"}</text>
       {tapped && <circle cx="685" cy="76" r="64" fill="none" stroke="white" strokeWidth="4" opacity=".45" />}
       {!standalone && <text x="460" y="169" textAnchor="middle" fontSize="22" fontWeight="600" fill="white">{subtitle}</text>}

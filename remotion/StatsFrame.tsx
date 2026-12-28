@@ -83,10 +83,44 @@ export function StatsFrame({ data, frame, picture }: {
       fontWeight: 700, fontSize: 3.6 + 3.2 * lift + "cqw", color: "#142137" }}>{data.channelName}</div>}
     {data.subscribeAnimation !== "none" && frame >= start && (
       <div style={{ position: "absolute", top: data.channelName ? "94cqw" : "79cqw", left: "6cqw", width: "88cqw", height: "19cqw",
-        borderRadius: "4cqw", background: "#101816", opacity: motion.opacity,
+        borderRadius: "4cqw", background: data.subscribeAnimation === "buttons" ? "transparent" : "#101816", opacity: motion.opacity,
         transform: `translateY(${motion.lift / 10.8}cqw) scale(${motion.scale})` }}>
-        <SubscribeArtwork standalone style={data.subscribeAnimation} handle={data.channelName} color="#99E8C7" tapped={motion.tapped} />
+        {data.subscribeAnimation === "buttons"
+          ? <EndButtons progress={progress} />
+          : <SubscribeArtwork standalone style={data.subscribeAnimation} handle={data.channelName} color="#99E8C7" tapped={motion.tapped} />}
       </div>
     )}
   </div>;
+}
+
+function EndButtons({ progress }: { progress: number }) {
+  const subscribeAt = 0.46;
+  const followAt = 0.76;
+  const enter = ease((progress - 0.26) / 0.2);
+  const slide = ease((progress - 0.53) / 0.23);
+  const exit = ease((progress - 0.81) / 0.16);
+  const x = 340 + 448 * slide + 70 * (1 - enter + exit);
+  const y = 99 + 115 * (1 - enter + exit) + 42 * Math.sin(Math.PI * slide);
+  return <svg viewBox="0 0 920 180" width="100%" height="100%" style={{ overflow: "visible" }} aria-hidden>
+    {[subscribeAt, followAt].map((at, index) => {
+      const elapsed = progress - at;
+      const pressed = elapsed >= 0;
+      const scale = 1 - 0.075 * Math.sin(Math.PI * ease(elapsed / 0.085));
+      const center = 236 + index * 448;
+      const ripple = ease(elapsed / 0.13);
+      return <g key={at} transform={`translate(${center} 90) scale(${scale})`}>
+        <rect x="-211" y="-65" width="422" height="130" rx="32"
+          fill={index ? "#000" : pressed ? "#DC1717" : "#fff"} stroke={index || pressed ? "none" : "#cbd1da"} strokeWidth="3" />
+        <text textAnchor="middle" y="13" fontSize="36" fontWeight="800" fill={index || pressed ? "white" : "#15191f"}>
+          {index ? (pressed ? "FOLLOWING" : "+ FOLLOW") : (pressed ? "SUBSCRIBED" : "SUBSCRIBE")}
+        </text>
+        {pressed && <circle cx="104" cy="9" r={12 + ripple * 58} fill="none" stroke="white" strokeWidth="5" opacity={0.85 * (1 - ripple)} />}
+      </g>;
+    })}
+    <g transform={`translate(${x} ${y}) rotate(-12) scale(1.25)`} opacity={ease(enter * 3) * (1 - exit)}>
+      <path d="M-10 52V10a10 10 0 0 1 20 0v28a10 10 0 0 1 19 3v4a10 10 0 0 1 19 4v4a10 10 0 0 1 19 5v20q0 13-11 29H4l-34-42q-7-12 4-16 6-2 16 9Z"
+        fill="white" stroke="#101318" strokeWidth="5" strokeLinejoin="round" />
+      <path d="M10 38v14m19-7v11m19-3v8" stroke="#101318" strokeWidth="4" strokeLinecap="round" />
+    </g>
+  </svg>;
 }
