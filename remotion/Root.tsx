@@ -12,7 +12,7 @@ function StatsVideo({ data }: { data: Stats }) {
     <StatsFrame data={data} frame={frame} picture={src =>
       <Img src={src} style={{ width: "100%", height: "100%", objectFit: "cover" }} />} />
     {statsSounds(data).map(cue => (
-      <Sequence key={cue.frame} from={cue.frame} durationInFrames={statsFps} layout="none">
+      <Sequence key={cue.frame} from={cue.frame} durationInFrames={2} layout="none">
         <Audio src={staticFile("stats/" + cue.file)} />
       </Sequence>
     ))}

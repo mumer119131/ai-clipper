@@ -257,7 +257,7 @@ export default function StatsPage() {
       <section aria-label="Video preview" className="min-w-0 rounded-2xl border border-border bg-card px-4 py-5 lg:sticky lg:top-20">
         <div className="mb-4 flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground"><h2 className="text-sm font-medium text-foreground">Preview</h2>1080 × 1920 · 30 fps</div>
         <div className="mb-4 flex items-center justify-between gap-3 px-1 text-sm">
-          <label htmlFor="stats-sound">Sound effects</label>
+          <label htmlFor="stats-sound">Counter ticks</label>
           <Switch id="stats-sound" checked={draft.soundEffects} disabled={rendering || loading || !data}
             onCheckedChange={soundEffects => update({ ...draft, soundEffects })} />
         </div>

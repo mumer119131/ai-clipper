@@ -39,9 +39,16 @@ export const growthFraction = 0.77;
 export function statsSounds(data: Stats) {
   if (!data.soundEffects) return [];
   const stride = statsFps * data.secondsPerItem;
-  return data.items.flatMap((_, index) => [
-    { frame: Math.ceil(index * stride), file: "rise.wav" },
-    { frame: Math.ceil(index * stride + growthFraction * stride),
-      file: index === data.items.length - 1 ? "finish.wav" : "land.wav" },
-  ]);
+  return data.items.flatMap((_, index) => {
+    const start = Math.ceil(index * stride);
+    const end = Math.ceil(index * stride + growthFraction * stride);
+    const ticks = [];
+    // Work backward so the last click lands exactly when the counter settles.
+    for (let frame = end; frame > start; ) {
+      ticks.push({ frame, file: "tick.wav" });
+      const remaining = (end - frame) / (end - start);
+      frame -= Math.round(3 + 7 * remaining);
+    }
+    return ticks.reverse();
+  });
 }
