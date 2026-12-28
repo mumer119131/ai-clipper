@@ -1,0 +1,15 @@
+@font-face { font-family: "Clip Inter"; src: url("/fonts/Inter.ttf"); font-weight: 100 900; }
+@font-face { font-family: "Clip Barlow Condensed"; src: url("/fonts/BarlowCondensed-ExtraBold.ttf"); font-weight: 800; }
+.stats-editor { font-family: "Clip Inter", sans-serif; }
+.stats-editor :is(button, a, label:has(input[type=file])) { cursor: pointer; transition: background-color .18s, color .18s, transform .18s; }
+.stats-editor :is(button, a, label:has(input[type=file])):active { transform: translateY(1px); }
+.stats-editor label:focus-within { outline: 2px solid var(--ring); outline-offset: 3px; }
+.stats-editor input:not([type=file],[type=range]) { min-width: 0; width: 100%; padding: 10px 5px; border-radius: 5px; }
+.stats-editor input:not([type=file],[type=range]):is(:hover,:focus) { background: var(--muted); }
+.stats-editor input[type=number] { appearance: textfield; }
+.stats-editor input::-webkit-inner-spin-button { appearance: none; }
+.stats-row { display: grid; grid-template-columns: 38px minmax(0,1fr) minmax(72px,.74fr) 32px; gap: 8px; align-items: center; }
+@media (prefers-reduced-motion:no-preference) {
+  .stats-editor { animation: stats-enter .32s ease-out; }
+  @keyframes stats-enter { from { opacity: 0; transform: translateY(5px); } }
+}

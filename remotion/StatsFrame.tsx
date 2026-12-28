@@ -2,6 +2,8 @@ import React from "react";
 import { statsFps, type Stats } from "../src/lib/stats";
 
 const number = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 4 });
+const condensed = '"Clip Barlow Condensed", sans-serif';
+const space: React.CSSProperties = { position: "absolute", transformStyle: "preserve-3d" };
 function ease(value: number) {
   const t = Math.min(1, Math.max(0, value));
   return t * t * (3 - 2 * t);
@@ -14,34 +16,57 @@ export function StatsFrame({ data, frame, picture }: {
 }) {
   const items = [...data.items].sort((a, b) => a.value - b.value);
   const last = items.length - 1;
+  const scale = data.title.length > 32 || items.some(item => item.name.length > 14) ? 61 : 68;
   const time = frame / statsFps / data.secondsPerItem;
   const current = Math.min(Math.floor(time), last);
-  const camera = current === 0 ? 0 : current - 1 + ease((time - current) / 0.52);
-  const offset = Math.min(1, camera) * 13;
+  const step = ease((time - current) / 0.68);
+  const camera = current === 0 ? 0 : current - 1 + step;
+  const yaw = -27 + 9 * ease(time / items.length);
+  const pitch = -14 + 5 * ease(time / items.length);
+  const travel = camera * 46 - Math.min(1, camera) * 21;
+  const grid = "linear-gradient(#76869a35 .18cqw, transparent .18cqw)";
   return <div style={{ containerType: "inline-size", width: "100%", height: "100%", position: "relative", overflow: "hidden",
-    background: "radial-gradient(ellipse at 55% 80%, #163e49, #091321 65%)", fontFamily: "Arial, sans-serif", color: "#f8fbff", textAlign: "center", lineHeight: 1.08 }}>
-    <div style={{ position: "absolute", inset: "0 0 24cqw", background: "repeating-linear-gradient(0deg, #a5dbe613 0 .24cqw, transparent .24cqw 12cqw)" }} />
-    <div style={{ position: "absolute", top: "10cqw", width: "100%", fontSize: "3.3cqw", letterSpacing: ".45cqw", fontWeight: 700, color: "#86eadb", textTransform: "uppercase" }}>{data.unit}</div>
-    <div style={{ position: "absolute", top: "17cqw", left: "6%", width: "88%", fontWeight: 900, fontSize: data.title.length > 32 ? "6.1cqw" : "8cqw", overflowWrap: "anywhere", textWrap: "balance" }}>{data.title}</div>
-    {items.map((item, index) => {
-      if (index > current || index < current - 2) return null;
-      const growth = ease((time - index) / 0.72);
-      const height = 74 * item.value / items[last].value * growth;
-      const color = index === last ? "#ffcf65" : "#60e4cf";
-      const rank = items.length - items.findLastIndex(other => other.value === item.value);
-      return <div key={index} style={{ position: "absolute", bottom: "24cqw", left: (50 + offset + (index - camera) * 40) + "cqw", width: "30cqw", transform: "translateX(-50%)", opacity: ease((time - index + 0.08) / 0.25) }}>
-        <div style={{ width: "16cqw", height: "16cqw", borderRadius: "50%", border: ".75cqw solid " + color, boxSizing: "border-box", margin: "0 auto 2cqw", overflow: "hidden", display: "grid", placeItems: "center", fontSize: "7cqw", fontWeight: 900, background: "#1e3848" }}>
-          {item.image ? picture(item.image) : Array.from(item.name)[0]}
-        </div>
-        <div style={{ fontSize: item.name.length > 12 ? "3.5cqw" : "4.4cqw", padding: "0 .3cqw", overflowWrap: "anywhere", fontWeight: 700 }}>{item.name}</div>
-        <div style={{ color, fontSize: "5.3cqw", fontWeight: 900, margin: "1cqw 0 5cqw" }}>{number.format(item.value * growth)}</div>
-        <div style={{ position: "relative", height: height + "cqw", background: "linear-gradient(170deg," + color + ",#174466)", borderRadius: ".6cqw" }}>
-          <div style={{ position: "absolute", inset: "0 0 0 81%", background: "#08152d47" }} />
-          <div style={{ position: "absolute", width: "100%", height: "3cqw", top: "-3cqw", background: color, filter: "brightness(1.18)", clipPath: "polygon(19% 0,81% 0,100% 100%,0 100%)" }} />
-        </div>
-        <div style={{ position: "absolute", top: "100%", paddingTop: "3cqw", width: "100%", fontSize: "5cqw", fontWeight: 900, color }}>#{rank}</div>
-      </div>;
-    })}
-    <div style={{ position: "absolute", bottom: "24cqw", width: "100%", height: ".3cqw", background: "#c9f6ff80" }} />
+    background: "linear-gradient(#faf9f5 42%, #e4e8ec)", fontFamily: '"Clip Inter", sans-serif', color: "#142137", lineHeight: 1 }}>
+    <div style={{ position: "absolute", inset: "0", perspective: "255cqw", perspectiveOrigin: "50% 44%" }}>
+      <div style={{ ...space, left: "50%", top: "50%", transform: `rotateX(${pitch}deg) rotateY(${yaw}deg) translateX(${-travel}cqw)` }}>
+        <div style={{ position: "absolute", width: "600cqw", height: "340cqw", left: travel - 300 + "cqw", top: "-119cqw",
+          transform: "rotateX(90deg)", backgroundImage: grid + ", " + grid.replace("(", "(90deg, "),
+          backgroundPosition: -travel + "cqw 0", backgroundSize: "23cqw 23cqw", maskImage: "linear-gradient(transparent 25%, black 50%)" }} />
+        {items.map((item, index) => {
+          if (index > current || index < current - 2) return null;
+          const exit = ease(camera - index - 1);
+          const growth = ease((time - index) / 0.77);
+          const height = scale * item.value / items[last].value * growth;
+          const rank = items.length - items.findLastIndex(other => other.value === item.value);
+          const active = index === current;
+          const face = active ? "#2358ed" : "#435470";
+          return <div key={index} style={{ ...space, transform: `translate3d(${index * 46 - exit * 24}cqw,51cqw,0)` }}>
+            <div style={{ position: "absolute", width: "44cqw", height: "33cqw", left: "-28cqw", top: "-16.5cqw",
+              background: "radial-gradient(ellipse, #14223f65, transparent 71%)", transform: "rotateX(90deg)" }} />
+            <div style={{ ...space, bottom: 0, left: "-13cqw", width: "26cqw", height: height + "cqw" }}>
+              <div style={{ position: "absolute", inset: 0, background: `linear-gradient(${face}, ${active ? "#1745ce" : "#2a3854"})`, transform: "translateZ(13cqw)", overflow: "hidden" }}>
+                <div style={{ fontFamily: condensed, fontWeight: 800, color: "#fff", fontSize: "10cqw", textAlign: "center", paddingTop: "3cqw", opacity: height >= 16 ? 1 : 0 }}>#{rank}</div>
+              </div>
+              <div style={{ position: "absolute", inset: 0, background: active ? "#1236a6" : "#1a273f", transform: "rotateY(90deg) translateZ(13cqw)" }} />
+              <div style={{ position: "absolute", width: "100%", height: "26cqw", top: "-13cqw", background: active ? "#719aff" : "#91a1bb", transform: "rotateX(90deg)" }} />
+            </div>
+            <div style={{ position: "absolute", width: "40cqw", left: "-20cqw", bottom: height + 7 + "cqw", textAlign: "center", transformOrigin: "bottom center",
+              transform: `rotateY(${-yaw}deg) rotateX(${-pitch}deg)` }}>
+              <div style={{ width: "15cqw", height: "15cqw", borderRadius: "50%", border: ".65cqw solid white", boxSizing: "border-box", margin: "0 auto 1.6cqw", overflow: "hidden", display: "grid", placeItems: "center", fontSize: "7cqw", fontWeight: 800, background: "#ced9ec", boxShadow: "0 .6cqw 1.6cqw #1a273f22" }}>
+                {item.image ? picture(item.image) : Array.from(item.name)[0]}
+              </div>
+              <div style={{ fontSize: item.name.length > 14 ? "3.4cqw" : "4.2cqw", overflowWrap: "anywhere", fontWeight: 650, lineHeight: 1.1, letterSpacing: "-.13cqw" }}>{height < 16 ? "#" + rank + " · " : ""}{item.name}</div>
+              <div style={{ fontFamily: condensed, fontWeight: 800, fontSize: "8.8cqw", color: active ? "#1745ce" : "#273752", fontVariantNumeric: "tabular-nums" }}>{number.format(item.value * growth)}</div>
+            </div>
+          </div>;
+        })}
+      </div>
+    </div>
+    <div style={{ position: "absolute", top: "9cqw", left: "7cqw", width: "86cqw" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "2cqw", color: "#1745ce", fontWeight: 750, fontSize: "3cqw", letterSpacing: ".3cqw", textTransform: "uppercase" }}>
+        <span style={{ background: "currentColor", width: "5cqw", height: ".8cqw" }} />{data.unit}
+      </div>
+      <div style={{ fontWeight: 800, marginTop: "2.3cqw", fontSize: data.title.length > 32 ? "5.5cqw" : "8cqw", lineHeight: 1.03, letterSpacing: "-.38cqw", overflowWrap: "anywhere", textWrap: "balance" }}>{data.title}</div>
+    </div>
   </div>;
 }

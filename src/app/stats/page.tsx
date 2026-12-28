@@ -1,18 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, Loader2, Pause, Play } from "lucide-react";
+import { Download, Loader2, Pause, Play, Upload, Plus, X, ImagePlus, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/page-header";
+import "./stats.css";
 import { sampleStats, statsFps, statsFrames, statsSchema, type Stats } from "@/lib/stats";
 import { StatsFrame } from "../../../remotion/StatsFrame";
 
 const example = JSON.stringify(sampleStats, null, 2);
-const fileStyle = "block w-full min-w-0 text-xs text-muted-foreground file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-border file:bg-secondary file:px-3 file:py-3 file:text-foreground";
-
+const fileStyle = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted";
+const samples = new Set(sampleStats.items.map(item => item.image));
 async function portrait(source: string, files: File[], signal: AbortSignal) {
   const file = files.find(item => item.name === source);
-  if (!file && !/^https:\/\//i.test(source)) throw new Error("Select the matching picture file.");
+  if (!file && !samples.has(source) && !/^https:\/\//i.test(source)) throw new Error("Select the matching picture file.");
   const blob = file ?? await fetch(source, { signal, credentials: "omit", referrerPolicy: "no-referrer" }).then(response => {
     if (!response.ok) throw new Error();
     return response.blob();
@@ -39,8 +39,8 @@ function Preview({ data }: { data: Stats }) {
     const timer = setInterval(() => setFrame(value => (value + 1) % frames), 1000 / statsFps);
     return () => clearInterval(timer);
   }, [playing, frames]);
-  return <div className="mx-auto w-full max-w-[340px]">
-    <div className="aspect-[9/16] overflow-hidden rounded-2xl border border-border">
+  return <div className="mx-auto w-full max-w-[min(354px,34vh)]">
+    <div className="aspect-[9/16] overflow-hidden rounded-xl bg-[#faf9f5] shadow-xl">
       <StatsFrame data={data} frame={frame} picture={src =>
         // eslint-disable-next-line @next/next/no-img-element
         <img alt="" src={src} style={{ width: "100%", height: "100%", objectFit: "cover" }} />} />
@@ -60,49 +60,70 @@ function Preview({ data }: { data: Stats }) {
 export default function StatsPage() {
   const [text, setText] = useState(example);
   const [files, setFiles] = useState<File[]>([]);
-  const [data, setData] = useState<Stats | null>(sampleStats);
+  const [data, setData] = useState<Stats | null>(null);
+  const [jsonMode, setJsonMode] = useState(false);
+  const [draft, setDraft] = useState<Stats>(sampleStats);
   const [error, setError] = useState("");
   const [rendering, setRendering] = useState(false);
   const [download, setDownload] = useState("");
+  const portraits = useRef(new Map<string, string>());
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => () => { if (download) URL.revokeObjectURL(download); }, [download]);
 
+  const [loading, setLoading] = useState(true);
+  function update(next: Stats) {
+    setDraft(next);
+    edit(JSON.stringify(next, null, 2), files);
+  }
+
   function edit(next: string, photos: File[]) {
     if (text === next && photos === files) return;
+    if (photos !== files) portraits.current.clear();
+    setLoading(true);
     setText(next);
     setFiles(photos);
     setDownload("");
     setError("");
-    setData(null);
+
   }
 
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
       let raw: unknown;
-      try { raw = JSON.parse(text); } catch { setError("Check your JSON syntax, including quotes and commas."); return; }
+      try { raw = JSON.parse(text); } catch { setData(null); setError("Check your JSON syntax, including quotes and commas."); return; }
       const parsed = statsSchema.safeParse(raw);
       if (!parsed.success) {
+        setData(null);
         const issue = parsed.error.issues[0];
         setError(issue.path.join(".") + " — " + issue.message);
         return;
       }
+      if (jsonMode) setDraft(structuredClone(parsed.data));
       for (const item of parsed.data.items) {
         if (!item.image) { delete item.image; continue; }
         try {
-          item.image = await portrait(item.image, files, controller.signal);
+          const source = item.image;
+          item.image = portraits.current.get(source) ?? await portrait(source, files, controller.signal);
+          if (controller.signal.aborted) return;
+          if (portraits.current.size >= 50) portraits.current.clear();
+          portraits.current.set(source, item.image);
         } catch {
-          if (!controller.signal.aborted) setError("Couldn’t load the picture for " + item.name + ". Use a local filename and select its file, or remove the image field.");
+          if (controller.signal.aborted) return;
+          setData(null);
+          setError("Couldn’t load the picture for " + item.name + ". Use a local filename and select its file, or remove the image field.");
           return;
         }
         if (controller.signal.aborted) return;
       }
       setData(parsed.data);
     }
-    const timer = setTimeout(load, 350);
+    const timer = setTimeout(() => load().finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    }), 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [text, files]);
+  }, [text, files, jsonMode]);
 
   async function render() {
     if (!data) return;
@@ -120,48 +141,95 @@ export default function StatsPage() {
       if (!response.ok) throw new Error();
       setDownload(URL.createObjectURL(await response.blob()));
     } catch {
-      if (!controller.signal.aborted) setError("Export failed. Check the server log and retry.");
+      if (controller.signal.aborted) return;
+          setData(null);
+          setError("Export failed. Check the server log and retry.");
     } finally {
       setRendering(false);
     }
   }
 
-  return <div className="workspace-page">
-    <PageHeader eyebrow="Studio" title="Stats shorts" description="Turn a ranking into a countdown. Towers rise from the smallest value to the largest." />
-    <div className="mt-6 grid items-start gap-5 lg:grid-cols-[1.3fr_1fr]">
-      <section className="min-w-0 rounded-2xl border border-border bg-card p-5">
-        <fieldset disabled={rendering} className="min-w-0 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">Ranking data</h2>
-            <a className="inline-flex items-center gap-2 text-sm text-primary hover:underline" download="stats-example.json"
-              href={"data:application/json;charset=utf-8," + encodeURIComponent(example)}><Download size={15} /> Example JSON</a>
+  return <div className="stats-editor workspace-page !pt-6">
+    <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
+      <h1 className="workspace-title">Stats shorts</h1>
+      <div className="flex flex-wrap items-center gap-2">
+        {rendering && <Button variant="outline" onClick={() => request.current?.abort()}>Cancel</Button>}
+        {download ? <a className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground" href={download} download="stats-short.mp4"><Download size={16} /> Download MP4</a> :
+          <Button onClick={render} disabled={!data || loading || rendering}>{rendering ? <><Loader2 className="animate-spin" /> Rendering…</> : <><Film /> Render MP4</>}</Button>}
+      </div>
+    </div>
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(300px,1fr)] xl:gap-14">
+      <fieldset disabled={rendering} className="min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <div className="flex gap-1 rounded-lg bg-muted/60 p-1">
+            {["Table", "JSON"].map((label, i) => <button key={label} aria-pressed={jsonMode === Boolean(i)}
+              disabled={!i && (loading || !data)} onClick={() => setJsonMode(Boolean(i))}
+              className="min-h-10 rounded-md px-4 text-sm font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary disabled:opacity-50">{label}</button>)}
           </div>
-          <input className={fileStyle} type="file" aria-label="Import JSON" accept=".json,application/json" onChange={async event => {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            event.target.value = "";
-            if (file.size > 100000) { setError("Choose a JSON file under 100 KB."); return; }
-            try { edit(await file.text(), files); } catch { setError("Couldn’t read this file."); }
-          }} />
-          <p className="text-xs leading-relaxed text-muted-foreground">Enter 2–25 names with positive values. Set secondsPerItem from 1 to 5. The sample uses fictional creators.</p>
-          <textarea aria-label="Ranking JSON" spellCheck={false} value={text} onChange={event => edit(event.target.value, files)}
-            className="h-72 w-full rounded-xl border border-border bg-background p-4 font-mono text-xs leading-5 focus-visible:outline-2 focus-visible:outline-ring" />
-          <label className="block text-sm font-medium">Pictures (optional)
-            <span className="my-2 block text-xs font-normal leading-relaxed text-muted-foreground">Add <code>{'"image": "nova.jpg"'}</code> to an item and select its file below, or use an HTTPS URL that allows browser access. Missing pictures default to initials.</span>
-            <input className={fileStyle} type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={event => edit(text, Array.from(event.target.files ?? []))} />
+          <label className={fileStyle}><Upload size={16} /> Import JSON
+            <input className="sr-only" type="file" accept=".json,application/json" onChange={async event => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              event.target.value = "";
+              if (file.size > 100000) { setError("Choose a JSON file under 100 KB."); return; }
+              try { edit(await file.text(), files); setJsonMode(true); } catch { setError("Couldn’t read this file."); }
+            }} />
           </label>
-        </fieldset>
-        {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          {download ? <a className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground" href={download} download="stats-short.mp4"><Download size={16} /> Download MP4</a> :
-            <Button onClick={render} disabled={!data || rendering}>{rendering ? <><Loader2 className="animate-spin" /> Rendering…</> : "Render MP4"}</Button>}
-          {rendering && <Button variant="outline" onClick={() => request.current?.abort()}>Cancel</Button>}
-          <span className="text-xs text-muted-foreground">1080 × 1920 · 30 fps · Silent</span>
         </div>
-      </section>
-      <section className="min-w-0 rounded-2xl border border-border bg-card p-5">
-        <h2 className="mb-4 text-lg font-semibold">Preview</h2>
-        {data ? <Preview data={data} /> : <p className="text-sm text-muted-foreground">{error ? "Fix the ranking to preview." : "Loading ranking…"}</p>}
+        {jsonMode ? <>
+          <textarea aria-label="Ranking JSON" spellCheck={false} value={text} onChange={event => edit(event.target.value, files)}
+            className="mt-5 h-[390px] w-full rounded-xl border border-border bg-card p-4 font-mono text-[13px] leading-6 focus-visible:outline-2 focus-visible:outline-ring" />
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Use 2–25 entries. Each image can be a filename or an HTTPS link that allows browser access. Select matching files below.</p>
+        </> : <>
+          <label className="mt-5 block text-xs text-muted-foreground">Video title
+            <input className="mt-1 block text-xl font-semibold tracking-tight text-foreground" maxLength={54} value={draft.title}
+              onChange={e => update({ ...draft, title: e.target.value })} />
+          </label>
+          <div className="my-4 grid grid-cols-2 gap-5 text-xs text-muted-foreground">
+            <label>Unit<input className="mt-1 block border-b border-border text-sm text-foreground" value={draft.unit} maxLength={25} onChange={e => update({ ...draft, unit: e.target.value })} /></label>
+            <label>Seconds per entry<input className="mt-1 block border-b border-border text-sm text-foreground" type="number" min={1} max={5} step={0.1} value={draft.secondsPerItem || ""} onChange={e => update({ ...draft, secondsPerItem: Number(e.target.value) })} /></label>
+          </div>
+          <div className="stats-row mt-7 pb-2 text-xs font-medium text-muted-foreground"><span /><span>Name</span><span className="text-right">Value</span></div>
+          {draft.items.map((item, index) => {
+            function changeItem(patch: Partial<typeof item>) {
+              update({ ...draft, items: draft.items.map((row, i) => index === i ? { ...row, ...patch } : row) });
+            }
+            const image = data?.items[index]?.image;
+            return <div key={index} className="stats-row border-t border-border py-2 text-sm">
+              <label className="grid size-10 place-items-center overflow-hidden rounded-full bg-muted hover:ring-2 hover:ring-primary">
+                {image ? <span className="size-full bg-cover bg-center" style={{ backgroundImage: `url("${image}")` }} /> : <ImagePlus size={16} />}
+                <input type="file" aria-label={"Picture for entry " + (index + 1)} className="sr-only" accept="image/jpeg,image/png,image/webp" onChange={e => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const name = index + "-" + file.name;
+                  const next = { ...draft, items: draft.items.map((row, i) => index === i ? { ...row, image: name } : row) };
+                  setDraft(next);
+                  edit(JSON.stringify(next, null, 2), [...files.filter(f => f.name !== name), new File([file], name, { type: file.type })]);
+                }} />
+              </label>
+              <input aria-label={"Name " + (index + 1)} maxLength={24} value={item.name} onChange={e => changeItem({ name: e.target.value })} />
+              <input aria-label={"Value " + (index + 1)} className="text-right tabular-nums" type="number" min={0} value={item.value || ""} onChange={e => changeItem({ value: Number(e.target.value) })} />
+              <button aria-label={"Remove entry " + (index + 1)} disabled={draft.items.length <= 2} className="grid h-11 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
+                onClick={() => update({ ...draft, items: draft.items.filter((_, i) => i !== index) })}><X size={16} /></button>
+            </div>;
+          })}
+          <button className={fileStyle + " mt-2 text-primary"} disabled={draft.items.length >= 25}
+            onClick={() => update({ ...draft, items: [...draft.items, { name: "New entry", value: 1 }] })}><Plus size={16} /> Add entry</button>
+        </>}
+        {error && <p role="alert" className="my-3 text-sm text-destructive">{error}</p>}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-muted-foreground">
+          {jsonMode && <label className={fileStyle}><ImagePlus size={16} /> Add pictures
+            <input className="sr-only" type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={event => {
+              const incoming = Array.from(event.target.files ?? []);
+              edit(text, [...incoming, ...files.filter(file => !incoming.some(item => item.name === file.name))]);
+            }} />
+          </label>}
+          <a className={fileStyle} download="stats-example.json" href={"data:application/json;charset=utf-8," + encodeURIComponent(example)}><Download size={15} /> Example JSON</a>
+        </div>
+      </fieldset>
+      <section aria-label="Video preview" className="min-w-0 rounded-2xl border border-border bg-card px-4 py-5 lg:sticky lg:top-20">
+        <div className="mb-4 flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground"><h2 className="text-sm font-medium text-foreground">Preview</h2>1080 × 1920 · 30 fps · Silent</div>
+        {data ? <Preview key={statsFrames(data)} data={data} /> : <p className="py-20 text-center text-sm text-muted-foreground">{error ? "Check your ranking data." : "Loading ranking…"}</p>}
       </section>
     </div>
   </div>;

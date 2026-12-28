@@ -26,7 +26,7 @@ function clipFontFamily(font: ClipFont) {
   return `"Clip ${CLIP_FONTS[font].family}", sans-serif`;
 }
 
-function useClipFonts(captionFont: ClipFont, titleFont: ClipFont) {
+export function useClipFonts(captionFont: ClipFont, titleFont: ClipFont) {
   const { delayRender, continueRender, cancelRender } = useDelayRender();
   const [handle] = useState(() => delayRender("Loading clip fonts"));
   useEffect(() => {

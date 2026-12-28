@@ -2,10 +2,11 @@ import React from "react";
 import { StatsFrame } from "./StatsFrame";
 import { sampleStats, statsFps, statsFrames, type Stats } from "../src/lib/stats";
 import { Composition, Img, useCurrentFrame } from "remotion";
-import { ClipVideo } from "./ClipVideo";
+import { ClipVideo, useClipFonts } from "./ClipVideo";
 import { FPS, OUT_HEIGHT, OUT_WIDTH, clipFrames, defaultClipProps, openingFrames } from "./props";
 
 function StatsVideo({ data }: { data: Stats }) {
+  useClipFonts("inter", "barlow");
   return <StatsFrame data={data} frame={useCurrentFrame()} picture={src =>
     <Img src={src} style={{ width: "100%", height: "100%", objectFit: "cover" }} />} />;
 }

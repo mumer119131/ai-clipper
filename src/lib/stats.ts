@@ -22,11 +22,11 @@ export const sampleStats: Stats = {
   unit: "Subscribers",
   secondsPerItem: 2,
   items: [
-    { name: "Loop Lab", value: 8500000 },
-    { name: "Nova Plays", value: 19000000 },
-    { name: "Pixel Rush", value: 35000000 },
-    { name: "Orbit", value: 63000000 },
-    { name: "Sky Studio", value: 87000000 },
+    { name: "Loop Lab", value: 8500000, image: "/stats/loop.jpg" },
+    { name: "Nova Plays", value: 19000000, image: "/stats/nova.jpg" },
+    { name: "Pixel Rush", value: 35000000, image: "/stats/pixel.jpg" },
+    { name: "Orbit", value: 63000000, image: "/stats/orbit.jpg" },
+    { name: "Sky Studio", value: 87000000, image: "/stats/sky.jpg" },
   ],
 };
 export const statsFps = 30;
