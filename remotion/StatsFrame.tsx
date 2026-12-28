@@ -1,7 +1,7 @@
 import React from "react";
 import { SubscribeArtwork } from "../src/components/subscribe-artwork";
 import { subscribeMotion } from "../src/lib/subscribe-animation";
-import { buttonPresses, outroStart, statsFrames, statsFps, type Stats } from "../src/lib/stats";
+import { buttonPresses, introFrames, titleHoldFrames, outroStart, statsFrames, statsFps, type Stats } from "../src/lib/stats";
 
 const number = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 4 });
 const condensed = '"Clip Barlow Condensed", sans-serif';
@@ -9,6 +9,19 @@ const space: React.CSSProperties = { position: "absolute", transformStyle: "pres
 function ease(value: number) {
   const t = Math.min(1, Math.max(0, value));
   return t * t * (3 - 2 * t);
+}
+
+// Give each line its own width so it can slide from centered to left aligned
+// without changing line breaks halfway through the move.
+function titleLines(title: string) {
+  const limit = title.length > 32 ? 25 : 17;
+  const lines: string[] = [];
+  for (const word of title.split(/\s+/)) {
+    const previous = lines.length - 1;
+    if (previous < 0 || lines[previous].length + word.length + 1 > limit) lines.push(word);
+    else lines[previous] += " " + word;
+  }
+  return lines;
 }
 
 export function StatsFrame({ data, frame, picture }: {
@@ -19,7 +32,13 @@ export function StatsFrame({ data, frame, picture }: {
   const items = [...data.items].sort((a, b) => a.value - b.value);
   const last = items.length - 1;
   const scale = data.title.length > 32 || items.some(item => item.name.length > 14) ? 61 : 68;
-  const time = frame / statsFps / data.secondsPerItem;
+  const centered = 1 - ease((frame - titleHoldFrames) / (introFrames - titleHoldFrames));
+  const alignment: React.CSSProperties = {
+    position: "relative", width: "max-content", maxWidth: "100%",
+    left: 50 * centered + "%", transform: `translateX(${-50 * centered}%)`,
+  };
+  const reveal = ease((frame - introFrames) / 8);
+  const time = Math.max(0, frame - introFrames) / statsFps / data.secondsPerItem;
   const current = Math.min(Math.floor(time), last);
   const step = ease((time - current) / Math.min(0.68, data.growthFraction));
   const camera = current === 0 ? 0 : current - 1 + step;
@@ -36,7 +55,7 @@ export function StatsFrame({ data, frame, picture }: {
   return <div style={{ containerType: "inline-size", width: "100%", height: "100%", position: "relative", overflow: "hidden",
     background: "linear-gradient(#faf9f5 42%, #e4e8ec)", fontFamily: '"Clip Inter", sans-serif', color: "#142137", lineHeight: 1 }}>
     {fade < 1 && <div style={{ position: "absolute", inset: 0, opacity: 1 - fade }}>
-      <div style={{ position: "absolute", inset: "0", perspective: "255cqw", perspectiveOrigin: "50% 44%" }}>
+      {reveal > 0 && <div style={{ position: "absolute", inset: "0", opacity: reveal, perspective: "255cqw", perspectiveOrigin: "50% 44%" }}>
         <div style={{ ...space, left: "50%", top: "50%", transform: `rotateX(${pitch}deg) rotateY(${yaw}deg) translateX(${-travel}cqw)` }}>
           <div style={{ position: "absolute", width: "600cqw", height: "340cqw", left: travel - 300 + "cqw", top: "-119cqw",
             transform: "rotateX(90deg)", backgroundImage: grid + ", " + grid.replace("(", "(90deg, "),
@@ -70,15 +89,18 @@ export function StatsFrame({ data, frame, picture }: {
             </div>;
           })}
         </div>
-      </div>
-      <div style={{ position: "absolute", top: "9cqw", left: "7cqw", width: "86cqw" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "2cqw", color: "#1745ce", fontWeight: 750, fontSize: "3cqw", letterSpacing: ".3cqw", textTransform: "uppercase" }}>
+      </div>}
+      <div style={{ position: "absolute", top: 9 + centered * (800 / 9 - 9) + "cqw", left: "7cqw", width: "86cqw",
+        transform: `translateY(${-50 * centered}%) scale(${1 + 0.08 * centered})` }}>
+        <div style={{ ...alignment, display: "flex", alignItems: "center", gap: "2cqw", color: "#1745ce", fontWeight: 750, fontSize: "3cqw", letterSpacing: ".3cqw", textTransform: "uppercase" }}>
           <span style={{ background: "currentColor", width: "5cqw", height: ".8cqw" }} />{data.unit}
         </div>
-        <div style={{ fontWeight: 800, marginTop: "2.3cqw", fontSize: data.title.length > 32 ? "5.5cqw" : "8cqw", lineHeight: 1.03, letterSpacing: "-.38cqw", overflowWrap: "anywhere", textWrap: "balance" }}>{data.title}</div>
+        <div style={{ fontWeight: 800, marginTop: "2.3cqw", fontSize: data.title.length > 32 ? "5.5cqw" : "8cqw", lineHeight: 1.03, letterSpacing: "-.38cqw", overflowWrap: "anywhere" }}>
+          {titleLines(data.title).map((line, i) => <div key={i} style={alignment}>{line}</div>)}
+        </div>
       </div>
     </div>}
-    {data.channelName && <div style={{ position: "absolute", bottom: 12 + 78 * lift + "cqw", left: "6%", width: "88%",
+    {data.channelName && <div style={{ position: "absolute", opacity: reveal, bottom: 12 + 78 * lift + "cqw", left: "6%", width: "88%",
       textAlign: "center", overflowWrap: "anywhere", letterSpacing: "-0.04em", lineHeight: 1.12,
       fontWeight: 700, fontSize: 3.6 + 3.2 * lift + "cqw", color: "#142137" }}>{data.channelName}</div>}
     {data.subscribeAnimation !== "none" && frame >= start && (

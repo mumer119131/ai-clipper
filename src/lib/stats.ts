@@ -42,8 +42,11 @@ export const sampleStats = statsSchema.parse({
   ],
 });
 export const statsFps = 30;
+export const titleHoldFrames = Math.round(statsFps * 0.9);
+export const introFrames = titleHoldFrames + Math.round(statsFps * 0.7);
+
 export function outroStart(data: Stats) {
-  return Math.round((data.items.length * data.secondsPerItem + data.winnerHold) * statsFps);
+  return introFrames + Math.round((data.items.length * data.secondsPerItem + data.winnerHold) * statsFps);
 }
 
 export function statsFrames(data: Stats) {
@@ -60,8 +63,8 @@ export function statsSounds(data: Stats) {
   const stride = statsFps * data.secondsPerItem;
   const values = data.items.map(item => item.value).sort((a, b) => a - b);
   const sounds = values.flatMap((value, index) => {
-    const start = Math.ceil(index * stride);
-    const end = Math.ceil(index * stride + data.growthFraction * stride);
+    const start = introFrames + Math.ceil(index * stride);
+    const end = introFrames + Math.ceil(index * stride + data.growthFraction * stride);
     const cues = [];
     const rank = values.length - index;
     const reward = data.podiumSounds && rank <= 3 && values[index + 1] !== value;
