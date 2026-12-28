@@ -64,12 +64,19 @@ export function StatsFrame({ data, frame, picture }: {
   const reveal = ease((frame - introFrames) / 8);
   const time = Math.max(0, frame - introFrames) / statsFps / data.secondsPerItem;
   const current = Math.min(Math.floor(time), last);
+  // Ease the shared axis from the previous leader to the new one. At the
+  // pullback it already equals the overall maximum, so ratios stay continuous.
+  const previousValue = items[Math.max(0, current - 1)].value;
+  const growthProgress = ease((time - current) / data.growthFraction);
+  const axisMax = previousValue + (items[current].value - previousValue) * growthProgress;
   const step = ease((time - current) / Math.min(0.68, data.growthFraction));
   const camera = current === 0 ? 0 : current - 1 + step;
   const wide = ease((frame - pullbackStart(data)) / pullbackFrames);
   const close = 1 - wide;
   const yaw = (-27 + 9 * ease(time / items.length)) * close - 6 * wide;
   const pitch = (-14 + 5 * ease(time / items.length)) * close - 8 * wide;
+  // Cancel the vertical drift from yaw followed by pitch along the row.
+  const baselineSlope = -Math.sin(yaw * Math.PI / 180) * Math.tan(pitch * Math.PI / 180);
   // Interpolate in screen space to keep the winner in view even on long rankings.
   const fit = Math.min(0.88, 94 / (items.length * 46));
   const zoom = close + wide * fit;
@@ -85,7 +92,8 @@ export function StatsFrame({ data, frame, picture }: {
   return <div style={{ containerType: "inline-size", width: "100%", height: "100%", position: "relative", overflow: "hidden",
     background: "linear-gradient(#faf9f5 42%, #e4e8ec)", fontFamily: '"Clip Inter", sans-serif', color: "#142137", lineHeight: 1 }}>
     {fade < 1 && <div style={{ position: "absolute", inset: 0, opacity: 1 - fade }}>
-      {reveal > 0 && <div style={{ position: "absolute", inset: "0", opacity: reveal, perspective: "255cqw", perspectiveOrigin: "50% 44%" }}>
+      {/* Orthographic projection keeps equal heights aligned across the 3D scene. */}
+      {reveal > 0 && <div style={{ position: "absolute", inset: "0", opacity: reveal }}>
         <div style={{ ...space, left: "50%", top: "50%", transform: `rotateX(${pitch}deg) rotateY(${yaw}deg)` }}>
           <div style={{ position: "absolute", width: "600cqw", height: "340cqw", left: "-300cqw", top: floor - 170 + "cqw",
             transform: "rotateX(90deg)", backgroundImage: grid + ", " + grid.replace("(", "(90deg, "),
@@ -93,14 +101,15 @@ export function StatsFrame({ data, frame, picture }: {
           {items.map((item, index) => {
             if (index > current || (wide === 0 && index < current - 2)) return null;
             const exit = close * ease(camera - index - 1);
-            const growth = ease((time - index) / data.growthFraction);
+            const x = (index * 46 - exit * 24) * zoom - travel;
+            const growth = index === current ? growthProgress : 1;
             // Retain a common vertical scale so the comparison fills the portrait frame.
-            const height = (scale * close + 55 * wide) * item.value / items[last].value * growth / zoom;
+            const height = (scale * close + 55 * wide) * (item.value / axisMax) * growth / zoom;
             const rank = items.length - items.findLastIndex(other => other.value === item.value);
             const active = index === current;
             const medal = medals[rank - 1];
             const face = medal?.front ?? (active ? "linear-gradient(#2358ed, #1745ce)" : "linear-gradient(#435470, #2a3854)");
-            return <div key={index} style={{ ...space, transform: `translate3d(${(index * 46 - exit * 24) * zoom - travel}cqw,${floor}cqw,0) scale3d(${zoom},${zoom},${zoom})` }}>
+            return <div key={index} style={{ ...space, transform: `translate3d(${x}cqw,${floor + x * baselineSlope}cqw,0) scale3d(${zoom},${zoom},${zoom})` }}>
               <div style={{ position: "absolute", width: "44cqw", height: "33cqw", left: "-28cqw", top: "-16.5cqw",
                 background: "radial-gradient(ellipse, #14223f65, transparent 71%)", transform: "rotateX(90deg)" }} />
               <div style={{ ...space, bottom: 0, left: "-13cqw", width: "26cqw", height: height + "cqw" }}>
