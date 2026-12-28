@@ -9,6 +9,10 @@ const entry = z.object({
 export const statsSchema = z.object({
   title: z.string().trim().min(1).max(54),
   unit: z.string().trim().min(1).max(25),
+  curiosityHook: z.boolean().default(true),
+  dynamicPacing: z.boolean().default(true),
+  liveComparisons: z.boolean().default(true),
+  winnerSuspense: z.boolean().default(true),
   soundEffects: z.boolean().default(true),
   podiumSounds: z.boolean().default(true),
   effectsVolume: z.number().min(0).max(1).default(0.8),
@@ -49,8 +53,52 @@ export const pullbackFrames = statsFps;
 export const rankingHoldFrames = 2 * statsFps;
 export const rankingFadeFrames = 9;
 
+export const hookFrames = 75;
+
+export function statsTimeline(data: Stats) {
+  const items = [...data.items].sort((a, b) => a.value - b.value);
+  let cursor = introFrames + (data.curiosityHook ? hookFrames : 0);
+  return items.map((item, index) => {
+    const rank = items.length - index;
+    const pace = rank > 10 ? 0.6 : rank > 5 ? 0.8 : rank > 3 ? 1 : rank === 3 ? 1.25 : rank === 2 ? 1.5 : 2;
+    const duration = statsFps * data.secondsPerItem * (data.dynamicPacing ? pace : 1);
+    const start = Math.round(cursor);
+    const suspense = data.winnerSuspense && rank === 1 && item.value > items[index - 1].value;
+    const delay = suspense ? statsFps : 0;
+    const end = Math.round(cursor + data.growthFraction * duration) + delay;
+    cursor += duration + delay;
+    return { item, start, end, suspense, next: Math.round(cursor) };
+  });
+}
+
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 });
+export function comparisonLabel(value: number, previous: number) {
+  if (value === previous) return "Tied";
+  const ratio = value / previous;
+  if (ratio >= 2 && Number.isFinite(ratio)) return compact.format(ratio) + "×";
+  const delta = value - previous;
+  return "+" + (delta < 0.01 ? delta.toPrecision(2) : compact.format(delta));
+}
+
+// Use a round threshold only when exactly two entries exceed it.
+// The metric may be non-additive (e.g. speed), so never assume sums make sense.
+export function rankingQuestion(items: Stats["items"]) {
+  const values = items.map(item => item.value).sort((a, b) => b - a);
+  if (values[0] === values[1]) return "Who shares first place?";
+  if (values.length > 2) {
+    const power = Math.floor(Math.log10(values[1]));
+    for (const factor of [5, 2, 1, 0.5]) {
+      const cutoff = factor * 10 ** power;
+      if (cutoff >= 1 && values[1] > cutoff && values[2] <= cutoff) {
+        return "Which two pass " + compact.format(cutoff) + "?";
+      }
+    }
+  }
+  return "Who takes first place?";
+}
+
 export function pullbackStart(data: Stats) {
-  return introFrames + Math.round((data.items.length * data.secondsPerItem + data.winnerHold) * statsFps);
+  return statsTimeline(data).at(-1)!.next + Math.round(data.winnerHold * statsFps);
 }
 
 export function outroStart(data: Stats) {
@@ -69,26 +117,26 @@ export function backgroundGain(data: Stats, frame: number) {
 export const buttonPresses = [0.46, 0.76] as const;
 
 export function statsSounds(data: Stats) {
-  const stride = statsFps * data.secondsPerItem;
-  const values = data.items.map(item => item.value).sort((a, b) => a - b);
-  const sounds = values.flatMap((value, index) => {
-    const start = introFrames + Math.ceil(index * stride);
-    const end = introFrames + Math.ceil(index * stride + data.growthFraction * stride);
+  const timeline = statsTimeline(data);
+  const sounds = timeline.flatMap(({ item, start, end, suspense }, index) => {
     const cues = [];
-    const rank = values.length - index;
-    const reward = data.podiumSounds && rank <= 3 && values[index + 1] !== value;
+    const rank = timeline.length - index;
+    const reward = data.podiumSounds && rank <= 3 && timeline[index + 1]?.item.value !== item.value;
+    if (suspense && data.podiumSounds) {
+      cues.push({ frame: end - statsFps, file: "roll.wav", duration: statsFps });
+    }
     // Work backward so the last click or podium sound lands on the final value.
     if (reward) cues.push({ frame: end, file: ["winner.wav", "silver.wav", "bronze.wav"][rank - 1], duration: rank === 1 ? 45 : 18 });
     if (data.soundEffects) {
       for (let frame = end; frame > start; ) {
-        if (!reward || frame !== end) cues.push({ frame, file: "tick.wav", duration: 2 });
+        if (!(suspense && data.podiumSounds && frame >= end - statsFps) && (!reward || frame !== end)) cues.push({ frame, file: "tick.wav", duration: 2 });
         const remaining = (end - frame) / (end - start);
         frame -= Math.round(3 + 7 * remaining);
       }
     }
-    return cues.reverse();
+    return cues.sort((a, b) => a.frame - b.frame);
   });
-  sounds.unshift({ frame: titleHoldFrames, file: "title-swish.wav", duration: introFrames - titleHoldFrames });
+  sounds.unshift({ frame: titleHoldFrames + (data.curiosityHook ? hookFrames : 0), file: "title-swish.wav", duration: introFrames - titleHoldFrames });
   if (data.subscribeAnimation === "buttons") {
     const start = outroStart(data);
     const length = statsFrames(data) - start;

@@ -1,7 +1,7 @@
 import React from "react";
 import { SubscribeArtwork } from "../src/components/subscribe-artwork";
 import { subscribeMotion } from "../src/lib/subscribe-animation";
-import { buttonPresses, introFrames, pullbackFrames, pullbackStart, rankingFadeFrames, titleHoldFrames, outroStart, statsFrames, statsFps, type Stats } from "../src/lib/stats";
+import { buttonPresses, comparisonLabel, hookFrames, rankingQuestion, statsTimeline, introFrames, pullbackFrames, pullbackStart, rankingFadeFrames, titleHoldFrames, outroStart, statsFrames, statsFps, type Stats } from "../src/lib/stats";
 
 const number = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 4 });
 const condensed = '"Clip Barlow Condensed", sans-serif';
@@ -47,29 +47,68 @@ function WinnerCrown({ seconds }: { seconds: number }) {
   </svg>;
 }
 
+function OpeningQuestion({ data, frame }: { data: Stats; frame: number }) {
+  const enter = ease(frame / 12);
+  return <div style={{ position: "absolute", inset: "0 7%", display: "grid", alignContent: "center",
+    textAlign: "center", opacity: 1 - ease((frame - hookFrames + 9) / 9) }}>
+    <div style={{ fontSize: "4.6cqw", fontWeight: 700, color: "#1745ce", overflowWrap: "anywhere" }}>{data.title}</div>
+    <div style={{ margin: "4cqw 0 10cqw", fontSize: "10cqw", lineHeight: 1.02, letterSpacing: "-.5cqw", fontWeight: 800,
+      transform: `translateY(${(1 - enter) * 3}cqw)` }}>{rankingQuestion(data.items)}</div>
+    <div style={{ display: "flex", alignItems: "end", justifyContent: "center", gap: "10cqw", height: "42cqw" }}>
+      {[0, 1].map(i => <div key={i} style={{ width: "20cqw", height: 32 + i * 10 + "cqw",
+        background: medals[0].front, color: medals[0].ink, fontFamily: condensed, fontWeight: 800, fontSize: "15cqw",
+        transformOrigin: "bottom", transform: `scaleY(${ease((frame - i * 4) / 17)})` }}>
+        <div style={{ height: "4cqw", background: medals[0].top, transform: "skewX(-45deg) translateY(-100%)" }} />
+        <div style={{ position: "absolute", top: 0, left: "100%", width: "4cqw", height: "100%", background: medals[0].side, transform: "skewY(-45deg) translateY(-2cqw)" }} />
+        ?
+      </div>)}
+    </div>
+  </div>;
+}
+
+function GoldBurst({ age }: { age: number }) {
+  if (age < 0 || age >= 27) return null;
+  const t = age / 27;
+  return <div style={{ position: "absolute", left: "50%", top: "9cqw", opacity: 1 - t * t }}>
+    {Array.from({ length: 16 }, (_, i) => {
+      const angle = Math.PI * (i / 15 * 1.2 - 0.1);
+      const radius = 5 + (i % 2 ? 13 : 17) * (1 - (1 - t) ** 3);
+      return <div key={i} style={{ position: "absolute", width: ".8cqw", height: "1.7cqw", background: i % 2 ? "#e69b0a" : "#ffcc3e",
+        transform: `translate(${Math.cos(angle) * radius}cqw,${-Math.sin(angle) * radius + 11 * t * t}cqw) rotate(${i * 71 + t * 350}deg)` }} />;
+    })}
+  </div>;
+}
+
 export function StatsFrame({ data, frame, picture }: {
   data: Stats;
   frame: number;
   picture: (src: string) => React.ReactNode;
 }) {
-  const items = [...data.items].sort((a, b) => a.value - b.value);
+  const offset = data.curiosityHook ? hookFrames : 0;
+  const timeline = statsTimeline(data);
+  const items = timeline.map(entry => entry.item);
   const last = items.length - 1;
   const longLabels = data.title.length > 32 || titleLines(data.title).length > 2 || items.some(item => item.name.length > 14);
   const scale = longLabels ? 54 : 62;
-  const centered = 1 - ease((frame - titleHoldFrames) / (introFrames - titleHoldFrames));
+  const centered = 1 - ease((frame - offset - titleHoldFrames) / (introFrames - titleHoldFrames));
   const alignment: React.CSSProperties = {
     position: "relative", width: "max-content", maxWidth: "100%",
     left: 50 * centered + "%", transform: `translateX(${-50 * centered}%)`,
   };
-  const reveal = ease((frame - introFrames) / 8);
-  const time = Math.max(0, frame - introFrames) / statsFps / data.secondsPerItem;
-  const current = Math.min(Math.floor(time), last);
-  // Ease the shared axis from the previous leader to the new one. At the
-  // pullback it already equals the overall maximum, so ratios stay continuous.
+  const reveal = ease((frame - offset - introFrames) / 8);
+  const current = Math.max(0, timeline.findLastIndex(entry => frame >= entry.start));
+  const entry = timeline[current];
+  const elapsed = Math.max(0, frame - entry.start);
+  const duration = entry.next - entry.start - (entry.suspense ? statsFps : 0);
+  const time = current + Math.min(1, elapsed / duration);
   const previousValue = items[Math.max(0, current - 1)].value;
-  const growthProgress = ease((time - current) / data.growthFraction);
+  const growthProgress = ease(elapsed / (entry.end - entry.start));
   const axisMax = previousValue + (items[current].value - previousValue) * growthProgress;
-  const step = ease((time - current) / Math.min(0.68, data.growthFraction));
+  const step = ease(elapsed / (duration * Math.min(0.68, data.growthFraction)));
+  const hidden = entry.suspense && frame < entry.end;
+  const showGain = data.liveComparisons && current > 0 && !hidden;
+  const gainOpacity = ease((frame - (entry.suspense ? entry.end : entry.start + duration * 0.35)) / 5)
+    * (current === last ? 1 : ease((entry.next - frame) / 4));
   const camera = current === 0 ? 0 : current - 1 + step;
   const wide = ease((frame - pullbackStart(data)) / pullbackFrames);
   const close = 1 - wide;
@@ -91,7 +130,7 @@ export function StatsFrame({ data, frame, picture }: {
   const grid = "linear-gradient(#76869a35 .18cqw, transparent .18cqw)";
   return <div style={{ containerType: "inline-size", width: "100%", height: "100%", position: "relative", overflow: "hidden",
     background: "linear-gradient(#faf9f5 42%, #e4e8ec)", fontFamily: '"Clip Inter", sans-serif', color: "#142137", lineHeight: 1 }}>
-    {fade < 1 && <div style={{ position: "absolute", inset: 0, opacity: 1 - fade }}>
+    {frame < offset ? <OpeningQuestion data={data} frame={frame} /> : fade < 1 && <div style={{ position: "absolute", inset: 0, opacity: 1 - fade }}>
       {/* Orthographic projection keeps equal heights aligned across the 3D scene. */}
       {reveal > 0 && <div style={{ position: "absolute", inset: "0", opacity: reveal }}>
         <div style={{ ...space, left: "50%", top: "50%", transform: `rotateX(${pitch}deg) rotateY(${yaw}deg)` }}>
@@ -107,6 +146,7 @@ export function StatsFrame({ data, frame, picture }: {
             const height = (scale * close + 55 * wide) * (item.value / axisMax) * growth / zoom;
             const rank = items.length - items.findLastIndex(other => other.value === item.value);
             const active = index === current;
+            const masked = active && hidden;
             const medal = medals[rank - 1];
             const face = medal?.front ?? (active ? "linear-gradient(#2358ed, #1745ce)" : "linear-gradient(#435470, #2a3854)");
             return <div key={index} style={{ ...space, transform: `translate3d(${x}cqw,${floor + x * baselineSlope}cqw,0) scale3d(${zoom},${zoom},${zoom})` }}>
@@ -121,16 +161,22 @@ export function StatsFrame({ data, frame, picture }: {
               </div>
               <div style={{ position: "absolute", width: "40cqw", paddingTop: "11cqw", left: "-20cqw", bottom: height + 7 + "cqw", textAlign: "center", transformOrigin: "bottom center",
                 transform: `rotateY(${-yaw}deg) rotateX(${-pitch}deg)` }}>
-                {rank === 1 && <WinnerCrown seconds={(time - index - data.growthFraction) * data.secondsPerItem} />}
+                {rank === 1 && <WinnerCrown seconds={(frame - timeline[index].end) / statsFps} />}
+                {active && entry.suspense && <GoldBurst age={frame - entry.end} />}
                 <div style={{ width: "15cqw", height: "15cqw", borderRadius: "50%", border: ".65cqw solid white", boxSizing: "border-box", margin: "0 auto 1.6cqw", overflow: "hidden", display: "grid", placeItems: "center", fontSize: "7cqw", fontWeight: 800, background: "#ced9ec", boxShadow: "0 .6cqw 1.6cqw #1a273f22" }}>
-                  {item.image ? picture(item.image) : Array.from(item.name)[0]}
+                  {masked ? "?" : item.image ? picture(item.image) : Array.from(item.name)[0]}
                 </div>
-                <div style={{ fontSize: item.name.length > 14 ? "3.4cqw" : "4.2cqw", overflowWrap: "anywhere", fontWeight: 650, lineHeight: 1.1, letterSpacing: "-.13cqw" }}>{height < 16 ? "#" + rank + " · " : ""}{item.name}</div>
+                <div style={{ fontSize: item.name.length > 14 ? "3.4cqw" : "4.2cqw", overflowWrap: "anywhere", fontWeight: 650, lineHeight: 1.1, letterSpacing: "-.13cqw" }}>{height < 16 ? "#" + rank + " · " : ""}{masked ? "???" : item.name}</div>
                 <div style={{ fontFamily: condensed, fontWeight: 800, fontSize: "8.8cqw", color: active ? "#1745ce" : "#273752", fontVariantNumeric: "tabular-nums" }}>{number.format(item.value * growth)}</div>
               </div>
             </div>;
           })}
         </div>
+      </div>}
+      {showGain && <div style={{ position: "absolute", top: "82%", left: "5%", width: "90%", textAlign: "center",
+        fontSize: "3.7cqw", fontWeight: 650, opacity: gainOpacity * close, transform: `translateY(${2 * (1 - gainOpacity)}cqw)` }}>
+        <span style={{ color: "#1745ce", fontWeight: 800, fontSize: "4.5cqw" }}>{comparisonLabel(items[current].value, previousValue)}</span>
+        {" "}vs {items[current - 1].name}
       </div>}
       <div style={{ position: "absolute", top: 9 + centered * (800 / 9 - 9) + "cqw", left: "7cqw", width: "86cqw",
         transform: `translateY(${-50 * centered}%) scale(${1 + 0.08 * centered})` }}>

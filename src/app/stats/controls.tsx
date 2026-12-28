@@ -17,10 +17,28 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
 }) {
   const patch = (changes: Partial<Stats>) => update({ ...data, ...changes });
   return <div className="divide-y divide-border border-y border-border text-sm">
+    <details open>
+      <summary className="cursor-pointer py-4 font-semibold">Countdown effects</summary>
+      <div className="grid gap-4 pb-5 sm:grid-cols-2">
+        {([
+          ["curiosityHook", "Curiosity hook", "Open with a question based on your values."],
+          ["dynamicPacing", "Dynamic pacing", "Move faster early and slow down for the top three."],
+          ["liveComparisons", "Live comparisons", "Show the gain or multiple over the previous entry."],
+          ["winnerSuspense", "Winner suspense", "Hide #1 until the count ends. Enable podium sounds for a drumroll."],
+        ] as const).map(([key, label, hint]) => (
+          <div key={key} className="flex items-start justify-between gap-3">
+            <label htmlFor={key} className="cursor-pointer">{label}
+              <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{hint}</span>
+            </label>
+            <Switch id={key} checked={data[key]} onCheckedChange={on => patch({ [key]: on })} />
+          </div>
+        ))}
+      </div>
+    </details>
     <details>
       <summary className="cursor-pointer py-4 font-semibold">Animation speed</summary>
       <div className="grid gap-5 pb-5">
-        <Range label="Time per entry" value={data.secondsPerItem} min={1} max={5} step={0.1} unit="s" change={secondsPerItem => patch({ secondsPerItem })} />
+        <Range label={data.dynamicPacing ? "Base time per entry" : "Time per entry"} value={data.secondsPerItem} min={1} max={5} step={0.1} unit="s" change={secondsPerItem => patch({ secondsPerItem })} />
         <Range label="Time spent growing" value={Math.round(data.growthFraction * 100)} min={40} max={95} step={1} unit="%" change={v => patch({ growthFraction: v / 100 })} />
         <Range label="Extra time on #1" value={data.winnerHold} min={1.5} max={6} step={0.5} unit="s" change={winnerHold => patch({ winnerHold })} />
       </div>
@@ -30,7 +48,7 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
       <div className="grid gap-5 pb-5">
         <div className="flex items-center justify-between"><label htmlFor="ticks">Counter ticks</label>
           <Switch id="ticks" checked={data.soundEffects} onCheckedChange={soundEffects => patch({ soundEffects })} /></div>
-        <div className="flex items-center justify-between"><label htmlFor="podium">Top 3 chimes and winner reveal</label>
+        <div className="flex items-center justify-between"><label htmlFor="podium">Podium sounds and drumroll</label>
           <Switch id="podium" checked={data.podiumSounds} onCheckedChange={podiumSounds => patch({ podiumSounds })} /></div>
         <Range label="Effects volume" min={0} max={100} step={1} value={Math.round(data.effectsVolume * 100)} unit="%" change={v => patch({ effectsVolume: v / 100 })} />
         <label>Background track
