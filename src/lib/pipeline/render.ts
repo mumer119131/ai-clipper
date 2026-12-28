@@ -61,7 +61,7 @@ type GlRenderer = "swangle" | "angle" | "egl" | "swiftshader" | "vulkan" | "angl
 const RENDER_GL = (process.env.RENDER_GL as GlRenderer) || undefined;
 
 /** Bundle the Remotion project once per process and reuse across renders. */
-function getServeUrl(): Promise<string> {
+export function getServeUrl(): Promise<string> {
   bundled ??= bundle({ entryPoint: path.join(process.cwd(), "remotion", "index.ts") });
   return bundled;
 }
