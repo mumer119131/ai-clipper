@@ -5,13 +5,17 @@ import { Audio, Composition, Img, Sequence, staticFile, useCurrentFrame } from "
 import { ClipVideo, useClipFonts } from "./ClipVideo";
 import { FPS, OUT_HEIGHT, OUT_WIDTH, clipFrames, defaultClipProps, openingFrames } from "./props";
 
-function StatsVideo({ data, track }: { data: StudioData; track: string }) {
+type Speech = { frame: number; duration: number; rate: number; src: string };
+function StatsVideo({ data, track, speech = [] }: { data: StudioData; track: string; speech?: Speech[] }) {
   useClipFonts("inter", "barlow");
   const frame = useCurrentFrame();
   return <>
     <StatsFrame data={data} frame={frame} picture={src =>
       <Img src={src} style={{ width: "100%", height: "100%", objectFit: "cover" }} />} />
     {track && <Audio src={staticFile(track)} loop volume={f => backgroundGain(data, f)} loopVolumeCurveBehavior="extend" />}
+    {speech.map(line => <Sequence key={"voice-" + line.frame} from={line.frame} durationInFrames={line.duration} layout="none">
+      <Audio playbackRate={line.rate} src={staticFile(line.src)} />
+    </Sequence>)}
     {statsSounds(data).map(cue => (
       <Sequence key={cue.frame} from={cue.frame} durationInFrames={cue.duration} layout="none">
         <Audio volume={data.effectsVolume} src={staticFile("stats/" + cue.file)} />

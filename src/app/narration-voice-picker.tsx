@@ -29,7 +29,7 @@ export function NarrationVoicePicker({ value, onChange }: { value: NarrationVoic
           {voices.map(([voice, name]) => <option key={voice} value={voice}>{name} · {voiceGender(voice)} · {voiceAccent(voice)}{voice === "af_heart" ? " · Default" : ""}</option>)}
         </select></div>
     </div>
-    <p className="text-xs text-muted-foreground">Listen to a saved sample of {selected[1]}. This voice will read the hook in your exports.</p>
+    <p className="text-xs text-muted-foreground">Listen to a saved sample of {selected[1]}. This voice will narrate your exports.</p>
     <audio key={value} aria-label={`${selected[1]} narration voice sample`} controls preload="metadata" src={`/narration-voices/${value}.mp3`} className="h-10 w-full" onError={() => setUnavailable(true)} />
     {unavailable && <p role="status" className="text-xs text-destructive">The sample could not load. Reload the page to try again.</p>}
   </div>;

@@ -13,13 +13,14 @@ const load = createJiti(import.meta.url, { jsx: true });
 const { raceSchema, renderRaceSchema, raceIntro, raceEnd, statsFrames, statsSounds, outroStart } = load("../src/lib/stats.ts");
 const { raceAt } = load("../src/lib/race.ts");
 const { StatsFrame } = load("../remotion/StatsFrame.tsx");
+const { racePlan, raceCommentary, raceStart, raceHold } = load("../src/lib/race-plan.ts");
 const example = raceSchema.parse(require("../public/stats/population.json"));
-assert.equal(statsFrames(example), 1050);
+assert.equal(statsFrames(example), 1260);
 const order = frame => raceAt(example, frame).rows.map(({ index }) => example.items[index].name);
 assert.equal(order(0)[0], "China");
-assert.equal(order(1049)[0], "India");
-assert.equal(order(1049).length, 10);
-assert(!order(0).includes("Nigeria") && order(1049).includes("Nigeria"));
+assert.equal(order(raceEnd(example))[0], "India");
+assert.equal(order(raceEnd(example)).length, 10);
+assert(!order(0).includes("Nigeria") && order(raceEnd(example)).includes("Nigeria"));
 assert(!renderRaceSchema.safeParse(example).success, "Server accepts embedded images only");
 const race = raceSchema.parse({ title: "Test", unit: "points", duration: 10, topN: 2, years: [2000, 2002, 2010],
   subscribeAnimation: "buttons", items: [
@@ -42,4 +43,33 @@ assert.equal(cues.filter(c => c.file === "click.wav" && c.frame > outroStart(rac
 const render = frame => renderToStaticMarkup(React.createElement(StatsFrame, { data: race, frame, picture: () => null }));
 assert(render(raceIntro + 60).includes("2002"));
 assert(!render(outroStart(race) + 5).includes("2002"));
+const plain = { ...example, openingHook: false, endingSummary: false, dynamicPacing: false };
+assert.equal(statsFrames(plain), 1050);
+assert.equal(racePlan(plain).progress[480], .5);
+const plan = racePlan(example);
+assert.notEqual(plan.progress[480], .5);
+assert(plan.progress.every((p, i) => !i || p > plan.progress[i - 1]));
+assert.equal(plan.progress.at(-1), 1);
+assert.equal(racePlan(tie).summary[0].label, "Joint leaders");
+assert.equal(plan.summary[0].name, "India");
+const lead = plan.events.find(e => e.label === "New leader");
+assert(lead.text.includes("India"));
+assert(racePlan({ ...race, items: [{name:"B", values:[0, 10, 20]}, {name:"A", values:[20, 10, 0]}] }).events.some(e => e.text === "B takes the lead"));
+assert(at(20).rows.some(row => row.width < 1));
+assert(raceAt({ ...race, smoothOvertakes: false }, raceIntro + 20).rows.every(row => row.width === 1));
+assert(cues.some(c => c.file === "pass.wav"));
+assert(!statsSounds({ ...race, overtakeSounds: false }).some(c => c.file === "pass.wav"));
+const view = (data, frame) => renderToStaticMarkup(React.createElement(StatsFrame, { data, frame, picture: () => null }));
+assert(view(example, 15).includes(plan.hook));
+assert(!view(plain, 15).includes(plan.hook));
+assert(view(example, lead.frame + 10).includes(lead.text));
+assert(!view({ ...example, eventCallouts:false }, lead.frame + 10).includes(lead.text));
+assert(view(example, raceEnd(example) + raceHold(example) + 25).includes("Final leader"));
+for (const theme of ["editorial", "midnight", "broadcast", "minimal", "3d"]) {
+  assert(view({ ...example, theme }, raceStart(example)).includes("China"));
+}
+assert.deepEqual(raceCommentary(example), []);
+const speech = narrationFrequency => raceCommentary({ ...example, narration: true, narrationFrequency });
+assert(speech("frequent").length > speech("highlights").length);
+assert(speech("regular").some(line => line.text.includes("India takes")));
 console.log("PASS: bar chart race years, changing ranks, interpolated values, ties, validation, audio and outro");

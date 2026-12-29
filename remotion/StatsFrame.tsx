@@ -1,5 +1,5 @@
 import React from "react";
-import { RaceFrame } from "./RaceFrame";
+import { RaceFrame, racePalette } from "./RaceFrame";
 import { SubscribeArtwork } from "../src/components/subscribe-artwork";
 import { subscribeMotion } from "../src/lib/subscribe-animation";
 import { buttonPresses, comparisonLabel, hookFrames, rankingQuestion, statsTimeline, introFrames, pullbackFrames, pullbackStart, rankingFadeFrames, titleHoldFrames, outroStart, statsFrames, statsFps, type StudioData, type Stats } from "../src/lib/stats";
@@ -256,7 +256,7 @@ function Ending({ data, frame, climb = false, close = 0, reveal = 1 }: {
   return <>
     {data.channelName && <div style={{ position: "absolute", opacity: reveal, bottom: 12 + 78 * lift - (climb ? 3 * close : 0) + "cqw", left: "6%", width: "88%",
       textAlign: "center", overflowWrap: "anywhere", letterSpacing: "-0.04em", lineHeight: 1.12,
-      fontWeight: 700, fontSize: 3.6 + 3.2 * lift + "cqw", textShadow: climb ? `0 .25cqw .8cqw rgb(6 18 46 / ${close})` : undefined, color: climb ? `color-mix(in srgb, white ${close * 100}%, #142137)` : "#142137" }}>{data.channelName}</div>}
+      fontWeight: 700, fontSize: 3.6 + 3.2 * lift + "cqw", textShadow: climb ? `0 .25cqw .8cqw rgb(6 18 46 / ${close})` : undefined, color: climb ? `color-mix(in srgb, white ${close * 100}%, #142137)` : "years" in data && frame < start ? racePalette(data).ink : "#142137" }}>{data.channelName}</div>}
     {data.subscribeAnimation !== "none" && frame >= start && (
       <div style={{ position: "absolute", top: data.channelName ? "94cqw" : "79cqw", left: "6cqw", width: "88cqw", height: "19cqw",
         borderRadius: "4cqw", background: data.subscribeAnimation === "buttons" ? "transparent" : "#101816", opacity: motion.opacity,

@@ -1,3 +1,6 @@
+import { racePlan, raceEnd, raceHold, summaryDuration } from "./race-plan";
+import { NARRATION_VOICES, DEFAULT_NARRATION_VOICE } from "./narration-voices";
+export { raceIntro, raceEnd } from "./race-plan";
 import { SUBSCRIBE_ANIMATIONS } from "./subscribe-animation";
 import { z } from "zod";
 
@@ -41,6 +44,18 @@ const raceBase = statsSchema.pick({
   title: true, unit: true, soundEffects: true, podiumSounds: true, effectsVolume: true,
   background: true, backgroundVolume: true, channelName: true, subscribeAnimation: true, subscribeDuration: true,
 }).extend({
+  eventCallouts: z.boolean().default(true),
+  dynamicPacing: z.boolean().default(false),
+  overtakeSounds: z.boolean().default(true),
+  openingHook: z.boolean().default(false),
+  endingSummary: z.boolean().default(false),
+  theme: z.enum(["editorial","midnight","broadcast","minimal","3d"]).default("editorial"),
+  narration: z.boolean().default(false),
+  narrationVoice: z.enum(NARRATION_VOICES.map(([id]) => id)).default(DEFAULT_NARRATION_VOICE),
+  narrationFrequency: z.enum(["highlights","regular","frequent"]).default("regular"),
+  enhancedChart: z.boolean().default(true),
+  smoothOvertakes: z.boolean().default(true),
+  movementIndicators: z.boolean().default(true),
   source: z.string().trim().max(48).default(""),
   topN: z.number().int().min(2).max(15).default(10),
   duration: z.number().min(5).max(150).default(30),
@@ -183,14 +198,9 @@ export function pullbackStart(data: Stats) {
   return statsTimeline(data).at(-1)!.next + Math.round(data.winnerHold * statsFps);
 }
 
-export const raceIntro = 30;
-export function raceEnd(data: Race) {
-  return raceIntro + Math.round(data.duration * statsFps);
-}
-
 export function outroStart(data: StudioData) {
   const fade = data.subscribeAnimation === "none" ? 0 : rankingFadeFrames;
-  if ("years" in data) return raceEnd(data) + rankingHoldFrames + fade;
+  if ("years" in data) return raceEnd(data) + raceHold(data) + (data.endingSummary ? summaryDuration : 0) + fade;
   return pullbackStart(data) + pullbackFrames + rankingHoldFrames + fade;
 }
 
@@ -199,7 +209,7 @@ export function statsFrames(data: StudioData) {
 }
 
 export function backgroundGain(data: StudioData, frame: number) {
-  return data.backgroundVolume * Math.min(1, frame / 9, (statsFrames(data) - frame) / statsFps);
+  return data.backgroundVolume * ("years" in data && data.narration ? .45 : 1) * Math.min(1, frame / 9, (statsFrames(data) - frame) / statsFps);
 }
 
 export const buttonPresses = [0.46, 0.76] as const;
@@ -230,12 +240,11 @@ function towerSounds(data: Stats) {
 function raceSounds(data: Race) {
   const sounds = [{ frame: 0, file: "title-swish.wav", duration: 21 }];
   const end = raceEnd(data);
-  if (data.soundEffects) {
-    const span = data.years.at(-1)! - data.years[0];
-    const stride = Math.max(1, Math.ceil(span * 7 / (end - raceIntro)));
-    for (let i = 0; i < span; i += stride) {
-      sounds.push({ frame: raceIntro + Math.round(i / span * (end - raceIntro)), file: "tick.wav", duration: 2 });
-    }
+  const { changes, ticks } = racePlan(data);
+  const passes = data.overtakeSounds ? changes.filter(f => f < end - 9) : [];
+  for (const frame of passes) sounds.push({ frame, file: "pass.wav", duration: 8 });
+  if (data.soundEffects) for (const frame of ticks) {
+    if (!passes.some(pass => Math.abs(pass - frame) < 6)) sounds.push({ frame, file: "tick.wav", duration: 2 });
   }
   if (data.podiumSounds) sounds.push({ frame: end, file: "reveal.wav", duration: statsFps });
   return sounds;

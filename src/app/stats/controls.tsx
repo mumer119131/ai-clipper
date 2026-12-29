@@ -1,3 +1,4 @@
+import { RaceControls } from "../stats-over-time/controls";
 import { Switch } from "@/components/ui/switch";
 import { SUBSCRIBE_STYLES } from "@/lib/subscribe-animation";
 import type { StudioData } from "@/lib/stats";
@@ -17,7 +18,7 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
 }) {
   const patch = (changes: Partial<StudioData>) => update({ ...data, ...changes } as StudioData);
   return <div className="divide-y divide-border border-y border-border text-sm">
-    {!("years" in data) && <>
+    {"years" in data ? <RaceControls data={data} update={update} /> : <>
     <fieldset className="pb-4">
       <legend className="py-4 font-semibold">Camera style</legend>
       <div className="grid gap-2 sm:grid-cols-2">

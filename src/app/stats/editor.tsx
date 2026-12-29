@@ -8,7 +8,8 @@ import { Delivery } from "./delivery";
 import type { StatsChannel, StatsDelivery } from "@/lib/stats-delivery";
 import { StatsControls } from "./controls";
 import "./stats.css";
-import { backgroundGain, statsTimeline, outroStart, sampleStats, statsFps, statsFrames, statsSounds, statsSchema, raceSchema, raceIntro, type StudioData } from "@/lib/stats";
+import { backgroundGain, statsTimeline, outroStart, sampleStats, statsFps, statsFrames, statsSounds, statsSchema, raceSchema, type StudioData } from "@/lib/stats";
+import { raceStart, racePlan } from "@/lib/race-plan";
 import population from "../../../public/stats/population.json";
 import { RaceTable } from "../stats-over-time/table";
 import { StatsFrame } from "../../../remotion/StatsFrame";
@@ -38,7 +39,7 @@ async function portrait(source: string, files: File[], signal: AbortSignal) {
 
 function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
   const frames = statsFrames(data);
-  const still = "years" in data ? raceIntro : data.cameraStyle === "climb" ? statsTimeline(data)[1].end :
+  const still = "years" in data ? raceStart(data) : data.cameraStyle === "climb" ? statsTimeline(data)[1].end :
     data.subscribeAnimation === "none" ? frames - 1 : Math.floor((outroStart(data) + frames) / 2);
   const [frame, setFrame] = useState(still);
   const firstPlay = useRef(true);
@@ -46,8 +47,36 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
   const facts = useMemo(() => "years" in data ? [] : statsTimeline(data).filter(entry => entry.fact), [data]);
   const cues = useMemo(() => statsSounds(data), [data]);
   const position = useRef(still);
+  const narrationInput = useMemo(() => "years" in data && data.narration
+    ? JSON.stringify({ ...data, items: data.items.map(item => ({ ...item, image: undefined })) }) : "", [data]);
+  type Line = { src: string; frame: number; duration: number; rate: number; text: string };
+  const [voice, setVoice] = useState<{ key: string; lines: Line[]; error?: string } | null>(null);
+  const waiting = !!narrationInput && voice?.key !== narrationInput;
   useEffect(() => {
-    if (!playing) return;
+    if (!narrationInput) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch("/api/stats/narration", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: narrationInput, signal: controller.signal,
+        });
+        if (!response.ok) throw new Error();
+        const lines: Line[] = await response.json();
+        if (!controller.signal.aborted) setVoice({ key: narrationInput, lines });
+      } catch {
+        if (!controller.signal.aborted) setVoice({ key: narrationInput, lines: [], error: "Voice unavailable. Check Kokoro or try a longer timeline." });
+      }
+    }, 550);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [narrationInput]);
+  useEffect(() => {
+    if (!playing || waiting) return;
+    const speech = voice?.key === narrationInput ? voice.lines.map(line => {
+      const player = new Audio(line.src);
+      player.playbackRate = line.rate;
+      return { ...line, player };
+    }) : [];
     const start = performance.now();
     const initial = position.current;
     const sounds = new Map<string, HTMLAudioElement>();
@@ -63,6 +92,7 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
       music.onloadedmetadata = () => { music.currentTime = initial / statsFps % music.duration; };
       void music.play().catch(() => {});
     }
+    let resume = true;
     let previous = initial - 1;
     let animation: number;
     function tick() {
@@ -70,6 +100,12 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
       if (next < previous) {
         previous = -1;
         if (music) music.currentTime = 0;
+      }
+      for (const line of speech) {
+        if (next < line.frame || next >= line.frame + line.duration) continue;
+        if (previous >= line.frame && !resume) continue;
+        line.player.currentTime = (next - line.frame) * line.rate / statsFps;
+        void line.player.play().catch(() => {});
       }
       if (music) music.volume = backgroundGain(data, next);
       for (const cue of cues) {
@@ -79,6 +115,7 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
         audio.currentTime = 0;
         void audio.play().catch(() => {});
       }
+      resume = false;
       position.current = previous = next;
       setFrame(next);
       animation = requestAnimationFrame(tick);
@@ -87,10 +124,11 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
     return () => {
       cancelAnimationFrame(animation);
       sounds.forEach(audio => audio.pause());
+      speech.forEach(line => line.player.pause());
       music?.pause();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [playing, frames, cues, data, audio]);
+  }, [playing, frames, cues, data, audio, waiting, voice, narrationInput]);
   return <div className="mx-auto w-full max-w-[min(354px,34vh)]">
     <div className="aspect-[9/16] overflow-hidden rounded-xl bg-[#faf9f5] shadow-xl">
       <StatsFrame data={data} frame={frame} picture={src =>
@@ -107,6 +145,21 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
         value={frame} onChange={event => { setPlaying(false); firstPlay.current = false; position.current = Number(event.target.value); setFrame(position.current); }} />
       <span className="text-xs tabular-nums">{(frame / statsFps).toFixed(1)} / {(frames / statsFps).toFixed(1)}s</span>
     </div>
+    {waiting && <p className="mt-2 text-xs" role="status">Preparing Kokoro narration…</p>}
+    {voice?.key === narrationInput && (voice.error ? <p role="alert">{voice.error}</p> :
+      <details className="mt-3 text-xs"><summary className="cursor-pointer">Narration script ({voice.lines.length})</summary>
+        {voice.lines.map(line => <p key={line.frame} className="mt-2">{(line.frame / statsFps).toFixed(1)}s · {line.text}</p>)}
+      </details>)}
+    {"years" in data && data.eventCallouts && racePlan(data).events.length > 0 &&
+      <select aria-label="Jump to event" className="mt-3 w-full rounded-lg border border-border bg-card p-2 text-xs" value="" onChange={event => {
+        setPlaying(false);
+        firstPlay.current = false;
+        position.current = Number(event.target.value);
+        setFrame(position.current);
+      }}>
+        <option value="" disabled>Preview events ({racePlan(data).events.length})</option>
+        {racePlan(data).events.map(e => <option key={e.frame} value={e.frame + 10}>{(e.frame / statsFps).toFixed(1)}s · {e.text}</option>)}
+      </select>}
     {facts.length > 0 && <select aria-label="Jump to a fact" className="mt-3 w-full rounded-lg border border-border bg-card p-2 text-xs"
       value="" onChange={event => {
         setPlaying(false);

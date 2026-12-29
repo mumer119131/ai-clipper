@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     }
   }
   if (busy) return new Response("Another stats video is rendering. Try again shortly.", { status: 409 });
-  let staged: string | undefined;
+  const staged: string[] = [];
   busy = true;
   const { cancel, cancelSignal } = makeCancelSignal();
   request.signal.addEventListener("abort", cancel, { once: true });
@@ -61,10 +61,22 @@ export async function POST(request: Request) {
         return new Response("Select an MP3, WAV or M4A under 25 MB.", { status: 400 });
       }
       track = "stats-" + randomUUID() + path.extname(audio.name).toLowerCase();
-      staged = path.join(serveUrl, "public", track);
-      await writeFile(staged, new Uint8Array(await audio.arrayBuffer()));
+      const file = path.join(serveUrl, "public", track);
+      staged.push(file);
+      await writeFile(file, new Uint8Array(await audio.arrayBuffer()));
     }
-    const inputProps = { data: parsed.data, track };
+    const speech = [];
+    if ("years" in parsed.data && parsed.data.narration) {
+      const { raceNarration } = await import("@/lib/pipeline/race-narration");
+      for (const { audio, frame, duration, rate } of await raceNarration(parsed.data, request.signal)) {
+        const src = "race-" + randomUUID() + ".wav";
+        const file = path.join(serveUrl, "public", src);
+        staged.push(file);
+        await writeFile(file, audio);
+        speech.push({ frame, duration, rate, src });
+      }
+    }
+    const inputProps = { data: parsed.data, track, speech };
     const composition = await selectComposition({ serveUrl, id: "Stats", inputProps });
     request.signal.throwIfAborted();
     const { buffer } = await renderMedia({
@@ -100,6 +112,6 @@ export async function POST(request: Request) {
   } finally {
     request.signal.removeEventListener("abort", cancel);
     busy = false;
-    if (staged) await rm(staged, { force: true }).catch(() => {});
+    await Promise.all(staged.map(file => rm(file, { force: true }).catch(() => {})));
   }
 }
