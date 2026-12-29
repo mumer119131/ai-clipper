@@ -17,6 +17,21 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
 }) {
   const patch = (changes: Partial<Stats>) => update({ ...data, ...changes });
   return <div className="divide-y divide-border border-y border-border text-sm">
+    <fieldset className="pb-4">
+      <legend className="py-4 font-semibold">Camera style</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {([
+          ["comparison", "Side by side", "Grow each tower beside the previous one."],
+          ["climb", "Tower climb", "Travel up a row of full-height towers on a fixed scale."],
+        ] as const).map(([style, label, description]) => (
+          <label key={style} className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+            <input type="radio" name="cameraStyle" className="mt-1 accent-primary" checked={data.cameraStyle === style}
+              onChange={() => patch({ cameraStyle: style })} />
+            <span className="font-medium">{label}<span className="mt-1 block text-xs font-normal leading-relaxed text-muted-foreground">{description}</span></span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
     <details open>
       <summary className="cursor-pointer py-4 font-semibold">Countdown effects</summary>
       <div className="grid gap-4 pb-5 sm:grid-cols-2">
@@ -59,7 +74,7 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
       <summary className="cursor-pointer py-4 font-semibold">Animation speed</summary>
       <div className="grid gap-5 pb-5">
         <Range label={data.dynamicPacing ? "Base time per entry" : "Time per entry"} value={data.secondsPerItem} min={1} max={5} step={0.1} unit="s" change={secondsPerItem => patch({ secondsPerItem })} />
-        <Range label="Time spent growing" value={Math.round(data.growthFraction * 100)} min={40} max={95} step={1} unit="%" change={v => patch({ growthFraction: v / 100 })} />
+        <Range label={data.cameraStyle === "climb" ? "Time spent moving" : "Time spent growing"} value={Math.round(data.growthFraction * 100)} min={40} max={95} step={1} unit="%" change={v => patch({ growthFraction: v / 100 })} />
         <Range label="Extra time on #1" value={data.winnerHold} min={1.5} max={6} step={0.5} unit="s" change={winnerHold => patch({ winnerHold })} />
       </div>
     </details>

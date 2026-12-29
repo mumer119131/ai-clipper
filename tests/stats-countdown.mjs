@@ -76,3 +76,21 @@ for (const changes of [{ consent: false }, { targets: [] }, { mode: "library" },
 }
 assert(!("delivery" in statsSchema.parse({ ...base, delivery })));
 console.log("PASS: fact placement, reading time, spoiler protection, delivery and consent");
+
+assert.equal(base.cameraStyle, "comparison");
+const climb = statsSchema.parse({ ...custom, cameraStyle: "climb" });
+assert.deepEqual(statsTimeline(climb), statsTimeline(custom));
+assert.deepEqual(statsSounds(climb), statsSounds(custom));
+const shot = frame => renderToStaticMarkup(React.createElement(StatsFrame, { frame, data: climb, picture: () => null }));
+const heights = frame => Array.from(shot(frame).matchAll(/left:-13cqw;width:26cqw;height:([\d.]+)cqw/g), m => Number(m[1]));
+const first = statsTimeline(climb)[0];
+const world = heights(first.start + 2);
+assert.equal(world.length, items.length);
+assert.deepEqual(heights(winningFact.end), world);
+assert(Math.abs(world[0] / world.at(-1) - items[0].value / items.at(-1).value) < 1e-8);
+assert(!shot(first.end).includes("Country19"));
+assert(!shot(winningFact.end - 1).includes("Country19"));
+assert(shot(winningFact.end).includes("Country19"));
+assert(shot(winningFact.end + 7).includes(winningFact.fact));
+assert.equal((shot(outroStart(climb) - 15).match(/Country\d+/g) ?? []).length, items.length);
+console.log("PASS: fixed tower heights, proportional scale, suspense, facts and full overview");

@@ -10,6 +10,7 @@ const entry = z.object({
 export const statsSchema = z.object({
   title: z.string().trim().min(1).max(54),
   unit: z.string().trim().min(1).max(25),
+  cameraStyle: z.enum(["comparison", "climb"]).default("comparison"),
   showFacts: z.boolean().default(true),
   autoFacts: z.boolean().default(false),
   factFrequency: z.enum(["every", "third", "fifth", "random"]).default("every"),

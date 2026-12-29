@@ -110,58 +110,84 @@ export function StatsFrame({ data, frame, picture }: {
   const showGain = data.liveComparisons && current > 0 && !hidden;
   const gainOpacity = ease((frame - (entry.suspense ? entry.end : entry.start + duration * 0.35)) / 5)
     * (current === last ? 1 : ease((entry.next - frame) / 4));
-  const camera = current === 0 ? 0 : current - 1 + step;
+  const climb = data.cameraStyle === "climb";
+  const move = elapsed / (entry.end - entry.start);
+  // Reach the next column slightly before its summit. The counter and sound
+  // still finish on the same frame as in the comparison view.
+  const camera = current === 0 ? 0 : current - 1 + (climb ? ease(move / 0.78) : step);
   const wide = ease((frame - pullbackStart(data)) / pullbackFrames);
   const close = 1 - wide;
-  const yaw = (-27 + 9 * ease(time / items.length)) * close - 6 * wide;
-  const pitch = (-14 + 5 * ease(time / items.length)) * close - 8 * wide;
+  const yaw = (climb ? -21 : -27 + 9 * ease(time / items.length)) * close - 6 * wide;
+  const pitch = (climb ? -10 : -14 + 5 * ease(time / items.length)) * close - 8 * wide;
   // Cancel the vertical drift from yaw followed by pitch along the row.
-  const baselineSlope = -Math.sin(yaw * Math.PI / 180) * Math.tan(pitch * Math.PI / 180);
+  const sy = Math.sin(yaw * Math.PI / 180), cy = Math.cos(yaw * Math.PI / 180);
+  const sp = Math.sin(pitch * Math.PI / 180), cp = Math.cos(pitch * Math.PI / 180);
+  const baselineSlope = -sy * sp / cp;
   // Interpolate in screen space to keep the winner in view even on long rankings.
   const fit = Math.min(0.88, 94 / (items.length * 46));
-  const zoom = close + wide * fit;
-  const travel = (camera * 46 - Math.min(1, camera) * 21) * close + last * 23 * fit * wide;
-  const floor = 51 - wide * 12;
+  const zoom = (climb ? 1.12 : 1) * close + wide * fit;
+  const travel = (climb ? camera * 46 * 1.12 : camera * 46 - Math.min(1, camera) * 21) * close + last * 23 * fit * wide;
+  // One world scale for the entire climb. Limit the distance on extreme
+  // datasets without distorting the ratios between towers.
+  const maximum = items[last].value;
+  const worldHeight = Math.min(900, Math.max(200, 110 * (maximum / items[0].value)));
+  const firstFloor = Math.min(52, worldHeight * (items[0].value / maximum) * 0.35);
+  const from = current ? worldHeight * (previousValue / maximum) + 7 : firstFloor;
+  const to = worldHeight * (entry.item.value / maximum) + 7;
+  const elevation = from + (to - from) * ease(current ? (move - 0.14) / 0.86 : move);
+  const floor = (climb ? elevation : 51) * close + wide * 39;
+  const verticalScale = (climb ? worldHeight : scale) * close + 55 * wide;
+  const remainingRise = to - elevation;
+  const readout = climb ? ease((remainingRise - 8) / 12) * ease(move / 0.3) : 0;
   const start = outroStart(data);
   const progress = (frame - start) / Math.max(1, statsFrames(data) - start);
   const hasEnding = data.subscribeAnimation !== "none";
   const fade = hasEnding ? ease((frame - start + rankingFadeFrames) / rankingFadeFrames) : 0;
   const lift = hasEnding ? ease((frame - start + 4) / 12) : 0;
   const motion = subscribeMotion(Math.min(0.9, Math.max(0, (progress - 0.14) / 0.86)));
+  // Project the three faces separately for the climb. Chromium clips 3D
+  // layers crossing the viewport edge during long tracking shots.
+  const front = `translate(${13 * sy}cqw,${-13 * sp * cy}cqw) matrix(${cy},${sp * sy},0,${cp},0,0)`;
+  const side = `translate(${13 * cy}cqw,${13 * sp * sy}cqw) matrix(${-sy},${sp * cy},0,${cp},0,0)`;
+  const topFace = `matrix(${cy},${sp * sy},${sy},${-sp * cy},0,0)`;
   const grid = "linear-gradient(#76869a35 .18cqw, transparent .18cqw)";
   return <div style={{ containerType: "inline-size", width: "100%", height: "100%", position: "relative", overflow: "hidden",
     background: "linear-gradient(#faf9f5 42%, #e4e8ec)", fontFamily: '"Clip Inter", sans-serif', color: "#142137", lineHeight: 1 }}>
     {frame < offset ? <OpeningQuestion data={data} frame={frame} /> : fade < 1 && <div style={{ position: "absolute", inset: 0, opacity: 1 - fade }}>
       {/* Orthographic projection keeps equal heights aligned across the 3D scene. */}
       {reveal > 0 && <div style={{ position: "absolute", inset: "0", opacity: reveal }}>
-        <div style={{ ...space, left: "50%", top: "50%", transform: `rotateX(${pitch}deg) rotateY(${yaw}deg)` }}>
+        <div style={{ ...space, left: "50%", top: "50%", transform: climb ? undefined : `rotateX(${pitch}deg) rotateY(${yaw}deg)` }}>
           <div style={{ position: "absolute", width: "600cqw", height: "340cqw", left: "-300cqw", top: floor - 170 + "cqw",
-            transform: "rotateX(90deg)", backgroundImage: grid + ", " + grid.replace("(", "(90deg, "),
+            transform: climb ? "scaleY(.16)" : "rotateX(90deg)", backgroundImage: grid + ", " + grid.replace("(", "(90deg, "),
             backgroundPosition: -travel + "cqw 0", backgroundSize: "23cqw 23cqw", maskImage: "linear-gradient(transparent 25%, black 50%)" }} />
           {items.map((item, index) => {
-            if (index > current || (wide === 0 && index < current - 2)) return null;
-            const exit = close * ease(camera - index - 1);
+            if (!climb && (index > current || (wide === 0 && index < current - 2))) return null;
+            const exit = climb ? 0 : close * ease(camera - index - 1);
             const x = (index * 46 - exit * 24) * zoom - travel;
             const growth = index === current ? growthProgress : 1;
             // Retain a common vertical scale so the comparison fills the portrait frame.
-            const height = (scale * close + 55 * wide) * (item.value / axisMax) * growth / zoom;
+            const height = climb ? verticalScale * (item.value / maximum) / zoom
+              : verticalScale * (item.value / axisMax) * growth / zoom;
             const rank = items.length - items.findLastIndex(other => other.value === item.value);
             const active = index === current;
             const masked = active && hidden;
-            const medal = medals[rank - 1];
+            const medal = index <= current ? medals[rank - 1] : undefined;
+            const focus = climb ? wide + close * (1 - ease(Math.abs(index - camera))) : 1;
             const face = medal?.front ?? (active ? "linear-gradient(#2358ed, #1745ce)" : "linear-gradient(#435470, #2a3854)");
-            return <div key={index} style={{ ...space, transform: `translate3d(${x}cqw,${floor + x * baselineSlope}cqw,0) scale3d(${zoom},${zoom},${zoom})` }}>
+            return <div key={index} style={{ ...space, transform: climb ? `translate(${x * cy}cqw,${floor * cp}cqw) scale(${zoom})` : `translate3d(${x}cqw,${floor + x * baselineSlope}cqw,0) scale3d(${zoom},${zoom},${zoom})` }}>
               <div style={{ position: "absolute", width: "44cqw", height: "33cqw", left: "-28cqw", top: "-16.5cqw",
-                background: "radial-gradient(ellipse, #14223f65, transparent 71%)", transform: "rotateX(90deg)" }} />
+                background: "radial-gradient(ellipse, #14223f65, transparent 71%)", transform: climb ? "scaleY(.16)" : "rotateX(90deg)" }} />
               <div style={{ ...space, bottom: 0, left: "-13cqw", width: "26cqw", height: height + "cqw" }}>
-                <div style={{ position: "absolute", inset: 0, background: face, transform: "translateZ(13cqw)", overflow: "hidden" }}>
-                  <div style={{ fontFamily: condensed, fontWeight: 800, color: medal?.ink ?? "#fff", fontSize: "10cqw", textAlign: "center", paddingTop: "3cqw", opacity: height >= 16 ? 1 : 0 }}>#{rank}</div>
+                <div style={{ position: "absolute", inset: 0, background: face, transformOrigin: climb ? "bottom center" : undefined, transform: climb ? front : "translateZ(13cqw)", overflow: "hidden" }}>
+                  {climb && <div style={{ position: "absolute", inset: 0, opacity: close,
+                    background: "repeating-linear-gradient(to top, #ffffff24 0 .16cqw, transparent .16cqw 8cqw)" }} />}
+                  <div style={{ position: "relative", fontFamily: condensed, fontWeight: 800, color: medal?.ink ?? "#fff", fontSize: "10cqw", textAlign: "center", paddingTop: "3cqw", opacity: height >= 16 ? focus : 0 }}>#{rank}</div>
                 </div>
-                <div style={{ position: "absolute", inset: 0, background: medal?.side ?? (active ? "#1236a6" : "#1a273f"), transform: "rotateY(90deg) translateZ(13cqw)" }} />
-                <div style={{ position: "absolute", width: "100%", height: "26cqw", top: "-13cqw", background: medal?.top ?? (active ? "#719aff" : "#91a1bb"), transform: "rotateX(90deg)" }} />
+                <div style={{ position: "absolute", inset: 0, background: medal?.side ?? (active ? "#1236a6" : "#1a273f"), transformOrigin: climb ? "bottom center" : undefined, transform: climb ? side : "rotateY(90deg) translateZ(13cqw)" }} />
+                <div style={{ position: "absolute", width: "100%", height: "26cqw", top: (climb ? height * (1 - cp) - 13 : -13) + "cqw", background: medal?.top ?? (active ? "#719aff" : "#91a1bb"), transform: climb ? topFace : "rotateX(90deg)" }} />
               </div>
-              <div style={{ position: "absolute", width: "40cqw", paddingTop: "11cqw", left: "-20cqw", bottom: height + 7 + "cqw", textAlign: "center", transformOrigin: "bottom center",
-                transform: `rotateY(${-yaw}deg) rotateX(${-pitch}deg)` }}>
+              {index <= current && <div style={{ position: "absolute", opacity: focus * (1 - readout), width: "40cqw", paddingTop: "11cqw", left: "-20cqw", bottom: height * (climb ? cp : 1) + 7 + "cqw", textAlign: "center", transformOrigin: "bottom center",
+                transform: climb ? undefined : `rotateY(${-yaw}deg) rotateX(${-pitch}deg)` }}>
                 {rank === 1 && <WinnerCrown seconds={(frame - timeline[index].end) / statsFps} />}
                 {active && entry.suspense && <GoldBurst age={frame - entry.end} />}
                 <div style={{ width: "15cqw", height: "15cqw", borderRadius: "50%", border: ".65cqw solid white", boxSizing: "border-box", margin: "0 auto 1.6cqw", overflow: "hidden", display: "grid", placeItems: "center", fontSize: "7cqw", fontWeight: 800, background: "#ced9ec", boxShadow: "0 .6cqw 1.6cqw #1a273f22" }}>
@@ -169,12 +195,20 @@ export function StatsFrame({ data, frame, picture }: {
                 </div>
                 <div style={{ fontSize: item.name.length > 14 ? "3.4cqw" : "4.2cqw", overflowWrap: "anywhere", fontWeight: 650, lineHeight: 1.1, letterSpacing: "-.13cqw" }}>{height < 16 ? "#" + rank + " · " : ""}{masked ? "???" : item.name}</div>
                 <div style={{ fontFamily: condensed, fontWeight: 800, fontSize: "8.8cqw", color: active ? "#1745ce" : "#273752", fontVariantNumeric: "tabular-nums" }}>{number.format(item.value * growth)}</div>
-              </div>
+              </div>}
             </div>;
           })}
         </div>
       </div>}
-      {showGain && <div style={{ position: "absolute", top: "82%", left: "5%", width: "90%", textAlign: "center",
+      {climb && <div style={{ position: "absolute", inset: 0, opacity: close,
+        background: "linear-gradient(#faf9f5 22%, transparent 32%, transparent 77%, #e9ecee 82%, #e4e8ec)" }} />}
+      {readout > 0 && <div style={{ position: "absolute", top: "28%", width: "100%", textAlign: "center", opacity: readout }}>
+        <span style={{ display: "inline-block", padding: "1.4cqw 3cqw", borderRadius: "1cqw", background: "#142137", color: "white",
+          fontFamily: condensed, fontWeight: 800, fontSize: "7cqw", fontVariantNumeric: "tabular-nums" }}>
+          {number.format(entry.item.value * growthProgress)}
+        </span>
+      </div>}
+      {showGain && close > 0 && <div style={{ position: "absolute", top: "82%", left: "5%", width: "90%", textAlign: "center",
         fontSize: "3.7cqw", fontWeight: 650, opacity: gainOpacity * close, transform: `translateY(${2 * (1 - gainOpacity)}cqw)` }}>
         <span style={{ color: "#1745ce", fontWeight: 800, fontSize: "4.5cqw" }}>{comparisonLabel(items[current].value, previousValue)}</span>
         {" "}vs {items[current - 1].name}
