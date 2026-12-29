@@ -13,6 +13,10 @@ const entry = z.object({
 export const statsSchema = z.object({
   title: z.string().trim().min(1).max(54),
   unit: z.string().trim().min(1).max(25),
+  manualScale: z.boolean().default(false),
+  comparisonHeight: z.number().min(25).max(110).default(100),
+  climbHeight: z.number().min(25).max(250).default(100),
+  fixedComparisonScale: z.boolean().default(false),
   cameraStyle: z.enum(["comparison", "climb"]).default("comparison"),
   showFacts: z.boolean().default(true),
   autoFacts: z.boolean().default(false),

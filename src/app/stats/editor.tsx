@@ -39,7 +39,7 @@ async function portrait(source: string, files: File[], signal: AbortSignal) {
 
 function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
   const frames = statsFrames(data);
-  const still = "years" in data ? raceStart(data) : data.cameraStyle === "climb" ? statsTimeline(data)[1].end :
+  const still = "years" in data ? raceStart(data) : data.manualScale || data.cameraStyle === "climb" ? statsTimeline(data)[1].end :
     data.subscribeAnimation === "none" ? frames - 1 : Math.floor((outroStart(data) + frames) / 2);
   const [frame, setFrame] = useState(still);
   const firstPlay = useRef(true);
@@ -400,7 +400,7 @@ export default function StatsEditor({ channel, race }: { channel: StatsChannel; 
       </fieldset>
       <section id="stats-preview" aria-label="Video preview" className="scroll-mt-20 min-w-0 rounded-2xl border border-border bg-card px-4 py-5 lg:sticky lg:top-20">
         <div className="mb-4 flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground"><h2 className="text-sm font-medium text-foreground">Preview</h2>1080 × 1920 · 30 fps</div>
-        {data ? <Preview key={("years" in data ? "race" : data.cameraStyle) + statsFrames(data)} data={data} audio={audio} /> : <p className="py-20 text-center text-sm text-muted-foreground">{error ? "Check your ranking data." : "Loading ranking…"}</p>}
+        {data ? <Preview key={("years" in data ? "race" : data.cameraStyle + data.manualScale) + statsFrames(data)} data={data} audio={audio} /> : <p className="py-20 text-center text-sm text-muted-foreground">{error ? "Check your ranking data." : "Loading ranking…"}</p>}
       </section>
     </div>
   </div>;

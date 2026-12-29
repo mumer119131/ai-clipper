@@ -34,6 +34,32 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
         ))}
       </div>
     </fieldset>
+    <div className="grid gap-4 py-4">
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor="manualScale" className="font-semibold">Manual tower scale</label>
+        <Switch id="manualScale" checked={data.manualScale} onCheckedChange={manualScale => patch({ manualScale })} />
+      </div>
+      {data.manualScale && <>
+        {data.cameraStyle === "climb" ?
+          <Range label="Tower height" value={data.climbHeight} min={25} max={250} step={5} unit="%"
+            change={climbHeight => patch({ climbHeight })} /> :
+          <>
+            <Range label="Tower height" value={data.comparisonHeight} min={25} max={110} step={5} unit="%"
+              change={comparisonHeight => patch({ comparisonHeight })} />
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="fixedComparisonScale">Use the tallest tower as the scale for every pair</label>
+              <Switch id="fixedComparisonScale" checked={data.fixedComparisonScale}
+                onCheckedChange={fixedComparisonScale => patch({ fixedComparisonScale })} />
+            </div>
+          </>}
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          100% uses the automatic height. {data.cameraStyle === "climb"
+            ? "Higher values increase the distance the camera travels between towers."
+            : data.fixedComparisonScale ? "Small values may look tiny next to the largest value." : "Each pair fills the selected height."}
+          {" "}The final overview always fits all towers.
+        </p>
+      </>}
+    </div>
     <details open>
       <summary className="cursor-pointer py-4 font-semibold">Countdown effects</summary>
       <div className="grid gap-4 pb-5 sm:grid-cols-2">

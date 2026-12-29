@@ -99,7 +99,7 @@ function TowerFrame({ data, frame, picture }: FrameProps & { data: Stats }) {
   const items = timeline.map(entry => entry.item);
   const last = items.length - 1;
   const longLabels = data.title.length > 32 || titleLines(data.title).length > 2 || items.some(item => item.name.length > 14);
-  const scale = longLabels ? 54 : 62;
+  const scale = (longLabels ? 54 : 62) * (data.manualScale ? data.comparisonHeight / 100 : 1);
   const centered = 1 - ease((frame - offset - titleHoldFrames) / (introFrames - titleHoldFrames));
   const alignment: React.CSSProperties = {
     position: "relative", width: "max-content", maxWidth: "100%",
@@ -114,7 +114,7 @@ function TowerFrame({ data, frame, picture }: FrameProps & { data: Stats }) {
   const time = current + Math.min(1, elapsed / duration);
   const previousValue = items[Math.max(0, current - 1)].value;
   const growthProgress = ease(elapsed / (entry.end - entry.start));
-  const axisMax = previousValue + (items[current].value - previousValue) * growthProgress;
+  const axisMax = data.manualScale && data.fixedComparisonScale ? items[last].value : previousValue + (items[current].value - previousValue) * growthProgress;
   const step = ease(elapsed / (duration * Math.min(0.68, data.growthFraction)));
   const hidden = entry.suspense && frame < entry.end;
   const showGain = data.liveComparisons && current > 0 && !hidden;
@@ -140,7 +140,8 @@ function TowerFrame({ data, frame, picture }: FrameProps & { data: Stats }) {
   // One world scale for the entire climb. Limit the distance on extreme
   // datasets without distorting the ratios between towers.
   const maximum = items[last].value;
-  const worldHeight = Math.min(1600, Math.max(200, 110 * (maximum / items[0].value)));
+  const worldHeight = Math.min(1600, Math.max(200, 110 * (maximum / items[0].value)))
+    * (data.manualScale ? data.climbHeight / 100 : 1);
   const firstFloor = Math.min(52, worldHeight * (items[0].value / maximum) * 0.35);
   const from = current ? worldHeight * (previousValue / maximum) + 7 : firstFloor;
   const to = worldHeight * (entry.item.value / maximum) + 7;

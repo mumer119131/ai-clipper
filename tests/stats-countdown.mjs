@@ -94,3 +94,20 @@ assert(shot(winningFact.end).includes("Country19"));
 assert(shot(winningFact.end + 7).includes(winningFact.fact));
 assert.equal((shot(outroStart(climb) - 15).match(/Country\d+/g) ?? []).length, items.length);
 console.log("PASS: fixed tower heights, proportional scale, suspense, facts and full overview");
+
+const towerHeights = (data, frame) => Array.from(
+  renderToStaticMarkup(React.createElement(StatsFrame, { frame, data, picture: () => null }))
+    .matchAll(/left:-13cqw;width:26cqw;height:([\d.e+-]+)cqw/g), m => Number(m[1]));
+const secondEnd = statsTimeline(base)[1].end;
+const manual = { ...base, manualScale: true, comparisonHeight: 50 };
+const pair = towerHeights(base, secondEnd);
+assert.equal(pair.length, 2);
+assert.deepEqual(towerHeights(manual, secondEnd), pair.map(height => height / 2));
+const locked = towerHeights({ ...manual, fixedComparisonScale: true }, secondEnd);
+assert(Math.abs(locked[1] / pair[1] - .5 * items[1].value / items.at(-1).value) < 1e-8);
+const tall = { ...climb, manualScale: true, climbHeight: 200 };
+assert.deepEqual(towerHeights(tall, first.end), world.map(height => height * 2));
+assert.deepEqual(towerHeights(tall, outroStart(climb) - 15), heights(outroStart(climb) - 15));
+assert(!statsSchema.safeParse({ ...base, climbHeight: 251 }).success);
+assert(!statsSchema.safeParse({ ...base, comparisonHeight: 0 }).success);
+console.log("PASS: manual tower scale, fixed comparisons and automatic overview");
