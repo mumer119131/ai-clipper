@@ -166,15 +166,14 @@ export const buttonPresses = [0.46, 0.76] as const;
 
 export function statsSounds(data: Stats) {
   const timeline = statsTimeline(data);
-  const sounds = timeline.flatMap(({ item, start, end, suspense }, index) => {
+  const sounds = timeline.flatMap(({ start, end, suspense }, index) => {
     const cues = [];
-    const rank = timeline.length - index;
-    const reward = data.podiumSounds && rank <= 3 && timeline[index + 1]?.item.value !== item.value;
+    const reward = data.podiumSounds && index === timeline.length - 1;
     if (suspense && data.podiumSounds) {
-      cues.push({ frame: end - statsFps, file: "roll.wav", duration: statsFps });
+      cues.push({ frame: end - statsFps, file: "build.wav", duration: statsFps });
     }
-    // Work backward so the last click or podium sound lands on the final value.
-    if (reward) cues.push({ frame: end, file: ["winner.wav", "silver.wav", "bronze.wav"][rank - 1], duration: rank === 1 ? 45 : 18 });
+    // Work backward so the last tick or winner reveal lands on the final value.
+    if (reward) cues.push({ frame: end, file: "reveal.wav", duration: statsFps });
     if (data.soundEffects) {
       for (let frame = end; frame > start; ) {
         if (!(suspense && data.podiumSounds && frame >= end - statsFps) && (!reward || frame !== end)) cues.push({ frame, file: "tick.wav", duration: 2 });

@@ -21,7 +21,13 @@ assert.equal(comparisonLabel(1416100000, 347300000), "4.08×");
 assert.equal(comparisonLabel(10, 10), "Tied");
 const tie = { ...base, items: [items[0], items[0]] };
 assert.equal(statsTimeline(tie).at(-1).suspense, false);
-assert(!statsSounds({ ...base, podiumSounds: false }).some(cue => cue.file === "roll.wav"));
+assert(!statsSounds({ ...base, podiumSounds: false }).some(cue => ["build.wav", "reveal.wav"].includes(cue.file)));
+const podium = statsTimeline(base).slice(-3);
+const effects = statsSounds(base);
+assert.equal(effects.filter(cue => cue.file === "reveal.wav").length, 1);
+for (const place of podium.slice(0, 2)) {
+  assert.deepEqual(effects.filter(cue => cue.frame === place.end).map(cue => cue.file), ["tick.wav"]);
+}
 for (let mask = 0; mask < 16; mask++) {
   const data = { ...base, curiosityHook: !!(mask & 1), dynamicPacing: !!(mask & 2),
     liveComparisons: !!(mask & 4), winnerSuspense: !!(mask & 8) };
@@ -34,8 +40,8 @@ for (let mask = 0; mask < 16; mask++) {
   assert.equal(render(winner.end - 1).includes("Country19"), !data.winnerSuspense);
   assert(render(winner.end).includes("Country19"));
   const cues = statsSounds(data);
-  assert.equal(cues.find(c => c.file === "winner.wav").frame, winner.end);
-  assert.equal(cues.find(c => c.file === "roll.wav")?.frame, data.winnerSuspense ? winner.end - 30 : undefined);
+  assert.equal(cues.find(c => c.file === "reveal.wav").frame, winner.end);
+  assert.equal(cues.find(c => c.file === "build.wav")?.frame, data.winnerSuspense ? winner.end - 30 : undefined);
   assert.equal(cues.filter(c => c.file === "click.wav" && c.frame > outroStart(data)).length, 2);
   assert(cues.every(c => c.frame < statsFrames(data)));
   assert.equal(new Set(cues.map(c => c.frame)).size, cues.length);
@@ -59,7 +65,7 @@ for (const [factFrequency, count] of [["every", 20], ["third", 6], ["fifth", 4],
   assert.equal(entries.filter(entry => entry.fact).length, count);
   assert.deepEqual(entries, statsTimeline(data));
   assert(entries.slice(0, -1).every(entry => !entry.fact.includes("Country19")));
-  assert.equal(statsSounds(data).find(c => c.file === "winner.wav").frame, entries.at(-1).end);
+  assert.equal(statsSounds(data).find(c => c.file === "reveal.wav").frame, entries.at(-1).end);
 }
 const { deliverySchema } = load("../src/lib/stats-delivery.ts");
 const delivery = { channelId: "default", requestId: "bf86400f-362e-4f16-9417-bf766e1828e9", mode: "schedule",

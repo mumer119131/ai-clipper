@@ -24,7 +24,7 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
           ["curiosityHook", "Curiosity hook", "Open with a question based on your values."],
           ["dynamicPacing", "Dynamic pacing", "Move faster early and slow down for the top three."],
           ["liveComparisons", "Live comparisons", "Show the gain or multiple over the previous entry."],
-          ["winnerSuspense", "Winner suspense", "Hide #1 until the count ends. Enable podium sounds for a drumroll."],
+          ["winnerSuspense", "Winner suspense", "Hide #1 until the count ends. Enable winner sounds for a soft buildup."],
         ] as const).map(([key, label, hint]) => (
           <div key={key} className="flex items-start justify-between gap-3">
             <label htmlFor={key} className="cursor-pointer">{label}
@@ -68,7 +68,7 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
       <div className="grid gap-5 pb-5">
         <div className="flex items-center justify-between"><label htmlFor="ticks">Counter ticks</label>
           <Switch id="ticks" checked={data.soundEffects} onCheckedChange={soundEffects => patch({ soundEffects })} /></div>
-        <div className="flex items-center justify-between"><label htmlFor="podium">Podium sounds and drumroll</label>
+        <div className="flex items-center justify-between"><label htmlFor="podium">Winner sounds · buildup and impact</label>
           <Switch id="podium" checked={data.podiumSounds} onCheckedChange={podiumSounds => patch({ podiumSounds })} /></div>
         <Range label="Effects volume" min={0} max={100} step={1} value={Math.round(data.effectsVolume * 100)} unit="%" change={v => patch({ effectsVolume: v / 100 })} />
         <label>Background track
