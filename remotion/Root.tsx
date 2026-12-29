@@ -1,11 +1,11 @@
 import React from "react";
 import { StatsFrame } from "./StatsFrame";
-import { backgroundGain, sampleStats, statsFps, statsFrames, statsSounds, type Stats } from "../src/lib/stats";
+import { backgroundGain, sampleStats, statsFps, statsFrames, statsSounds, type StudioData } from "../src/lib/stats";
 import { Audio, Composition, Img, Sequence, staticFile, useCurrentFrame } from "remotion";
 import { ClipVideo, useClipFonts } from "./ClipVideo";
 import { FPS, OUT_HEIGHT, OUT_WIDTH, clipFrames, defaultClipProps, openingFrames } from "./props";
 
-function StatsVideo({ data, track }: { data: Stats; track: string }) {
+function StatsVideo({ data, track }: { data: StudioData; track: string }) {
   useClipFonts("inter", "barlow");
   const frame = useCurrentFrame();
   return <>

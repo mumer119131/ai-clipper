@@ -5,10 +5,10 @@ import { db } from "@/lib/db";
 import { renderedFilePath } from "@/lib/pipeline/render";
 import { inspectExport } from "@/lib/pipeline/quality-check";
 import { exportQualityStatus } from "@/lib/quality";
-import { statsFps, statsFrames, type Stats } from "@/lib/stats";
+import { statsFps, statsFrames, type StudioData } from "@/lib/stats";
 import type { StatsDelivery } from "@/lib/stats-delivery";
 
-export async function saveStatsExport(data: Stats, delivery: StatsDelivery, buffer: Buffer, signal: AbortSignal) {
+export async function saveStatsExport(data: StudioData, delivery: StatsDelivery, buffer: Buffer, signal: AbortSignal) {
   const videoId = "stats-" + delivery.requestId;
   const clipId = randomUUID();
   const file = renderedFilePath(videoId, clipId);
@@ -24,8 +24,8 @@ export async function saveStatsExport(data: Stats, delivery: StatsDelivery, buff
     const qualityStatus = exportQualityStatus(report, false);
     signal.throwIfAborted();
     await db.video.create({ data: {
-      id: videoId, creatorChannelId: delivery.channelId, sourceType: "stats", ytId: videoId, url: "/stats",
-      title: data.title, channel: "Stats Short", duration: Math.ceil(duration), status: "ready",
+      id: videoId, creatorChannelId: delivery.channelId, sourceType: "stats", ytId: videoId, url: "years" in data ? "/stats-over-time" : "/stats",
+      title: data.title, channel: "years" in data ? "Stats over time" : "Stats Short", duration: Math.ceil(duration), status: "ready",
       clips: { create: {
         id: clipId, title: data.title, ytTitle: data.title, ytDescription: data.title, start: 0, end: duration,
         status: "done", filePath: file, renderVersion: randomUUID(), qualityStatus,

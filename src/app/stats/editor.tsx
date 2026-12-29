@@ -8,12 +8,14 @@ import { Delivery } from "./delivery";
 import type { StatsChannel, StatsDelivery } from "@/lib/stats-delivery";
 import { StatsControls } from "./controls";
 import "./stats.css";
-import { backgroundGain, statsTimeline, outroStart, sampleStats, statsFps, statsFrames, statsSounds, statsSchema, type Stats } from "@/lib/stats";
+import { backgroundGain, statsTimeline, outroStart, sampleStats, statsFps, statsFrames, statsSounds, statsSchema, raceSchema, raceIntro, type StudioData } from "@/lib/stats";
+import population from "../../../public/stats/population.json";
+import { RaceTable } from "../stats-over-time/table";
 import { StatsFrame } from "../../../remotion/StatsFrame";
 
-const example = JSON.stringify(sampleStats, null, 2);
+const sampleRace = raceSchema.parse(population);
 const fileStyle = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted";
-const samples = new Set(sampleStats.items.map(item => item.image));
+const samples = new Set([...sampleStats.items, ...sampleRace.items].map(item => item.image));
 async function portrait(source: string, files: File[], signal: AbortSignal) {
   const file = files.find(item => item.name === source);
   if (!file && !samples.has(source) && !/^https:\/\//i.test(source)) throw new Error("Select the matching picture file.");
@@ -34,14 +36,14 @@ async function portrait(source: string, files: File[], signal: AbortSignal) {
   }
 }
 
-function Preview({ data, audio }: { data: Stats; audio: File | null }) {
+function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
   const frames = statsFrames(data);
-  const still = data.cameraStyle === "climb" ? statsTimeline(data)[1].end :
+  const still = "years" in data ? raceIntro : data.cameraStyle === "climb" ? statsTimeline(data)[1].end :
     data.subscribeAnimation === "none" ? frames - 1 : Math.floor((outroStart(data) + frames) / 2);
   const [frame, setFrame] = useState(still);
   const firstPlay = useRef(true);
   const [playing, setPlaying] = useState(false);
-  const facts = useMemo(() => statsTimeline(data).filter(entry => entry.fact), [data]);
+  const facts = useMemo(() => "years" in data ? [] : statsTimeline(data).filter(entry => entry.fact), [data]);
   const cues = useMemo(() => statsSounds(data), [data]);
   const position = useRef(still);
   useEffect(() => {
@@ -118,14 +120,15 @@ function Preview({ data, audio }: { data: Stats; audio: File | null }) {
   </div>;
 }
 
-export default function StatsEditor({ channel }: { channel: StatsChannel }) {
+export default function StatsEditor({ channel, race }: { channel: StatsChannel; race: boolean }) {
+  const example = useMemo(() => JSON.stringify(race ? population : sampleStats, null, 2), [race]);
   const [saved, setSaved] = useState<{ videoId: string; message: string } | null>(null);
   const [audio, setAudio] = useState<File | null>(null);
   const [text, setText] = useState(example);
   const [files, setFiles] = useState<File[]>([]);
-  const [data, setData] = useState<Stats | null>(null);
+  const [data, setData] = useState<StudioData | null>(null);
   const [jsonMode, setJsonMode] = useState(false);
-  const [draft, setDraft] = useState<Stats>(sampleStats);
+  const [draft, setDraft] = useState<StudioData>(race ? sampleRace : sampleStats);
   const [error, setError] = useState("");
   const [rendering, setRendering] = useState(false);
   const [download, setDownload] = useState("");
@@ -135,7 +138,7 @@ export default function StatsEditor({ channel }: { channel: StatsChannel }) {
   useEffect(() => () => { if (download) URL.revokeObjectURL(download); }, [download]);
 
   const [loading, setLoading] = useState(true);
-  function update(next: Stats) {
+  function update(next: StudioData) {
     setDraft(next);
     edit(JSON.stringify(next, null, 2), files);
   }
@@ -157,7 +160,7 @@ export default function StatsEditor({ channel }: { channel: StatsChannel }) {
     async function load() {
       let raw: unknown;
       try { raw = JSON.parse(text); } catch { setData(null); setError("Check your JSON syntax, including quotes and commas."); return; }
-      const parsed = statsSchema.safeParse(raw);
+      const parsed = (race ? raceSchema : statsSchema).safeParse(raw);
       if (!parsed.success) {
         setData(null);
         const issue = parsed.error.issues[0];
@@ -187,7 +190,7 @@ export default function StatsEditor({ channel }: { channel: StatsChannel }) {
       if (!controller.signal.aborted) setLoading(false);
     }), 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [text, files, jsonMode]);
+  }, [text, files, jsonMode, race]);
 
   async function render(delivery?: StatsDelivery) {
     if (!data) return;
@@ -219,12 +222,23 @@ export default function StatsEditor({ channel }: { channel: StatsChannel }) {
     }
   }
 
+  const deliveryPanel = (
+        <div className="mt-5">
+          {saved ? <div role="status" className="rounded-xl border border-border bg-card p-4 text-sm">
+            <p>{saved.message}</p>
+            <Link href={"/videos/" + saved.videoId} className="mt-2 inline-block font-medium text-primary underline">Open export and publishing queue</Link>
+          </div> : <Delivery key={text + (audio?.name ?? "")} channel={channel} seconds={data ? statsFrames(data) / statsFps : 0}
+            disabled={!data || loading || rendering || (data.background === "custom" && !audio)} onRender={render} />}
+        </div>
+  );
+
   return <div className="stats-editor workspace-page !pt-6">
     <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-      <h1 className="workspace-title">Stats shorts</h1>
+      <h1 className="workspace-title">{race ? "Stats over time" : "Stats shorts"}</h1>
       <div className="flex flex-wrap items-center gap-2">
+        {race && <a className="mr-2 py-3 text-sm font-medium text-primary lg:hidden" href="#stats-preview">Preview ↓</a>}
         {rendering && <Button variant="outline" onClick={() => request.current?.abort()}>Cancel</Button>}
-        {download ? <a className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground" href={download} download="stats-short.mp4"><Download size={16} /> Download MP4</a> :
+        {download ? <a className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground" href={download} download={race ? "stats-over-time.mp4" : "stats-short.mp4"}><Download size={16} /> Download MP4</a> :
           <Button onClick={() => render()} disabled={!data || loading || rendering || (data.background === "custom" && !audio)}>{rendering ? <><Loader2 className="animate-spin" /> Rendering…</> : <><Film /> Render MP4 only</>}</Button>}
       </div>
     </div>
@@ -241,22 +255,16 @@ export default function StatsEditor({ channel }: { channel: StatsChannel }) {
               const file = event.target.files?.[0];
               if (!file) return;
               event.target.value = "";
-              if (file.size > 100000) { setError("Choose a JSON file under 100 KB."); return; }
+              if (file.size > (race ? 500000 : 100000)) { setError(race ? "Choose a JSON file under 500 KB." : "Choose a JSON file under 100 KB."); return; }
               try { edit(await file.text(), files); setJsonMode(true); } catch { setError("Couldn’t read this file."); }
             }} />
           </label>
         </div>
-        <div className="mt-5">
-          {saved ? <div role="status" className="rounded-xl border border-border bg-card p-4 text-sm">
-            <p>{saved.message}</p>
-            <Link href={"/videos/" + saved.videoId} className="mt-2 inline-block font-medium text-primary underline">Open export and publishing queue</Link>
-          </div> : <Delivery key={text + (audio?.name ?? "")} channel={channel} seconds={data ? statsFrames(data) / statsFps : 0}
-            disabled={!data || loading || rendering || (data.background === "custom" && !audio)} onRender={render} />}
-        </div>
+        {!race && deliveryPanel}
         {jsonMode ? <>
           <textarea aria-label="Ranking JSON" spellCheck={false} value={text} onChange={event => edit(event.target.value, files)}
             className="mt-5 h-[390px] w-full rounded-xl border border-border bg-card p-4 font-mono text-[13px] leading-6 focus-visible:outline-2 focus-visible:outline-ring" />
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Use 2–25 entries. Each image can be a filename or an HTTPS link that allows browser access. Select matching files below.</p>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{race ? "Use 2–40 entries with a values array matching the years in order." : "Use 2–25 entries."} Each image can be a filename or an HTTPS link that allows browser access. Select matching files below.</p>
         </> : <>
           <label className="mt-5 block text-xs text-muted-foreground">Video title
             <input className="mt-1 block text-xl font-semibold tracking-tight text-foreground" maxLength={54} value={draft.title}
@@ -274,9 +282,16 @@ export default function StatsEditor({ channel }: { channel: StatsChannel }) {
             setError("");
             setAudio(file);
           }} />
+          {"years" in draft ? <RaceTable data={draft} update={update} photos={data?.items.map(item => item.image) ?? []}
+            addPhoto={(i, file) => {
+              const name = i + "-" + file.name;
+              const next = { ...draft, items: draft.items.map((row, index) => index === i ? { ...row, image: name } : row) };
+              setDraft(next);
+              edit(JSON.stringify(next, null, 2), [...files.filter(f => f.name !== name), new File([file], name, { type: file.type })]);
+            }} /> : <>
           <div className="stats-row mt-7 pb-2 text-xs font-medium text-muted-foreground"><span /><span>Name</span><span className="text-right">Value</span></div>
           {draft.items.map((item, index) => {
-            function changeItem(patch: Partial<typeof item>) {
+            const changeItem = (patch: Partial<typeof item>) => {
               update({ ...draft, items: draft.items.map((row, i) => index === i ? { ...row, ...patch } : row) });
             }
             const image = data?.items[index]?.image;
@@ -302,6 +317,21 @@ export default function StatsEditor({ channel }: { channel: StatsChannel }) {
           })}
           <button className={fileStyle + " mt-2 text-primary"} disabled={draft.items.length >= 25}
             onClick={() => update({ ...draft, items: [...draft.items, { name: "New entry", value: 1 }] })}><Plus size={16} /> Add entry</button>
+          </>}
+        </>}
+        {race && <>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <button type="button" className="font-medium text-primary" onClick={() => {
+              if (text !== example && !window.confirm("Replace the current timeline? Save your JSON first to keep your changes.")) return;
+              const initial = raceSchema.parse({ title: "New ranking", unit: "Total", years: [2020, 2021], items: [
+                { name: "Entry 1", values: [10, 15] }, { name: "Entry 2", values: [8, 20] },
+              ] });
+              update(initial);
+            }}>Start with two entries</button>
+            <a className="text-primary" download="my-timeline.json" href={"data:application/json;charset=utf-8," + encodeURIComponent(text)}>Save my JSON</a>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">The sample uses <a className="underline" href="https://data.worldbank.org/indicator/SP.POP.TOTL" target="_blank" rel="noreferrer">World Bank population data</a> and <a className="underline" href="https://flagpedia.net/download/api" target="_blank" rel="noreferrer">Flagpedia flags</a>. Values between years are interpolated.</p>
+          {deliveryPanel}
         </>}
         {jsonMode && draft.background === "custom" && !audio && <p className="mt-3 text-sm text-muted-foreground">Choose your track in Table → Music and sound effects.</p>}
         {error && <p role="alert" className="my-3 text-sm text-destructive">{error}</p>}
@@ -312,12 +342,12 @@ export default function StatsEditor({ channel }: { channel: StatsChannel }) {
               edit(text, [...incoming, ...files.filter(file => !incoming.some(item => item.name === file.name))]);
             }} />
           </label>}
-          <a className={fileStyle} download="stats-example.json" href={"data:application/json;charset=utf-8," + encodeURIComponent(example)}><Download size={15} /> Example JSON</a>
+          <a className={fileStyle} download={race ? "population.json" : "stats-example.json"} href={"data:application/json;charset=utf-8," + encodeURIComponent(example)}><Download size={15} /> Example JSON</a>
         </div>
       </fieldset>
-      <section aria-label="Video preview" className="min-w-0 rounded-2xl border border-border bg-card px-4 py-5 lg:sticky lg:top-20">
+      <section id="stats-preview" aria-label="Video preview" className="scroll-mt-20 min-w-0 rounded-2xl border border-border bg-card px-4 py-5 lg:sticky lg:top-20">
         <div className="mb-4 flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground"><h2 className="text-sm font-medium text-foreground">Preview</h2>1080 × 1920 · 30 fps</div>
-        {data ? <Preview key={data.cameraStyle + statsFrames(data)} data={data} audio={audio} /> : <p className="py-20 text-center text-sm text-muted-foreground">{error ? "Check your ranking data." : "Loading ranking…"}</p>}
+        {data ? <Preview key={("years" in data ? "race" : data.cameraStyle) + statsFrames(data)} data={data} audio={audio} /> : <p className="py-20 text-center text-sm text-muted-foreground">{error ? "Check your ranking data." : "Loading ranking…"}</p>}
       </section>
     </div>
   </div>;

@@ -33,9 +33,42 @@ export const statsSchema = z.object({
   secondsPerItem: z.number().min(1).max(5).default(2),
   items: z.array(entry).min(2).max(25),
 });
+const raceEntry = entry.pick({ name: true, image: true }).extend({
+  values: z.array(z.number().nonnegative().max(Number.MAX_SAFE_INTEGER)).min(2).max(250),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+});
+const raceBase = statsSchema.pick({
+  title: true, unit: true, soundEffects: true, podiumSounds: true, effectsVolume: true,
+  background: true, backgroundVolume: true, channelName: true, subscribeAnimation: true, subscribeDuration: true,
+}).extend({
+  source: z.string().trim().max(48).default(""),
+  topN: z.number().int().min(2).max(15).default(10),
+  duration: z.number().min(5).max(150).default(30),
+  years: z.array(z.number().int().min(0).max(9999)).min(2).max(250),
+  items: z.array(raceEntry).min(2).max(40),
+});
+export type Race = z.infer<typeof raceBase>;
+export type StudioData = Stats | Race;
+function validateRace(data: Race, ctx: z.RefinementCtx) {
+  if (data.years.some((year, i) => i > 0 && year <= data.years[i - 1])) {
+    ctx.addIssue({ code: "custom", path: ["years"], message: "Enter unique years in increasing order." });
+  }
+  const seen = new Set<string>();
+  data.items.forEach((item, i) => {
+    if (item.values.length !== data.years.length) ctx.addIssue({ code: "custom", path: ["items", i, "values"], message: "Include one value for each year." });
+    if (seen.has(item.name.toLowerCase())) ctx.addIssue({ code: "custom", path: ["items", i, "name"], message: "Use a different name for each row." });
+    seen.add(item.name.toLowerCase());
+  });
+}
+export const raceSchema = raceBase.superRefine(validateRace);
+const embeddedImage = z.string().max(120000).regex(/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/).optional();
+export const renderRaceSchema = raceBase.extend({
+  items: z.array(raceEntry.extend({ image: embeddedImage })).min(2).max(40),
+}).superRefine(validateRace);
+
 export const renderStatsSchema = statsSchema.extend({
   items: z.array(entry.extend({
-    image: z.string().max(120000).regex(/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/).optional(),
+    image: embeddedImage,
   })).min(2).max(25),
 });
 export type Stats = z.infer<typeof statsSchema>;
@@ -150,22 +183,28 @@ export function pullbackStart(data: Stats) {
   return statsTimeline(data).at(-1)!.next + Math.round(data.winnerHold * statsFps);
 }
 
-export function outroStart(data: Stats) {
+export const raceIntro = 30;
+export function raceEnd(data: Race) {
+  return raceIntro + Math.round(data.duration * statsFps);
+}
+
+export function outroStart(data: StudioData) {
   const fade = data.subscribeAnimation === "none" ? 0 : rankingFadeFrames;
+  if ("years" in data) return raceEnd(data) + rankingHoldFrames + fade;
   return pullbackStart(data) + pullbackFrames + rankingHoldFrames + fade;
 }
 
-export function statsFrames(data: Stats) {
+export function statsFrames(data: StudioData) {
   return outroStart(data) + (data.subscribeAnimation === "none" ? 0 : Math.round(data.subscribeDuration * statsFps));
 }
 
-export function backgroundGain(data: Stats, frame: number) {
+export function backgroundGain(data: StudioData, frame: number) {
   return data.backgroundVolume * Math.min(1, frame / 9, (statsFrames(data) - frame) / statsFps);
 }
 
 export const buttonPresses = [0.46, 0.76] as const;
 
-export function statsSounds(data: Stats) {
+function towerSounds(data: Stats) {
   const timeline = statsTimeline(data);
   const sounds = timeline.flatMap(({ start, end, suspense }, index) => {
     const cues = [];
@@ -185,6 +224,25 @@ export function statsSounds(data: Stats) {
     return cues.sort((a, b) => a.frame - b.frame);
   });
   sounds.unshift({ frame: titleHoldFrames + (data.curiosityHook ? hookFrames : 0), file: "title-swish.wav", duration: introFrames - titleHoldFrames });
+  return sounds;
+}
+
+function raceSounds(data: Race) {
+  const sounds = [{ frame: 0, file: "title-swish.wav", duration: 21 }];
+  const end = raceEnd(data);
+  if (data.soundEffects) {
+    const span = data.years.at(-1)! - data.years[0];
+    const stride = Math.max(1, Math.ceil(span * 7 / (end - raceIntro)));
+    for (let i = 0; i < span; i += stride) {
+      sounds.push({ frame: raceIntro + Math.round(i / span * (end - raceIntro)), file: "tick.wav", duration: 2 });
+    }
+  }
+  if (data.podiumSounds) sounds.push({ frame: end, file: "reveal.wav", duration: statsFps });
+  return sounds;
+}
+
+export function statsSounds(data: StudioData) {
+  const sounds = "years" in data ? raceSounds(data) : towerSounds(data);
   if (data.subscribeAnimation === "buttons") {
     const start = outroStart(data);
     const length = statsFrames(data) - start;

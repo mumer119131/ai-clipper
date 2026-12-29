@@ -1,7 +1,8 @@
 import React from "react";
+import { RaceFrame } from "./RaceFrame";
 import { SubscribeArtwork } from "../src/components/subscribe-artwork";
 import { subscribeMotion } from "../src/lib/subscribe-animation";
-import { buttonPresses, comparisonLabel, hookFrames, rankingQuestion, statsTimeline, introFrames, pullbackFrames, pullbackStart, rankingFadeFrames, titleHoldFrames, outroStart, statsFrames, statsFps, type Stats } from "../src/lib/stats";
+import { buttonPresses, comparisonLabel, hookFrames, rankingQuestion, statsTimeline, introFrames, pullbackFrames, pullbackStart, rankingFadeFrames, titleHoldFrames, outroStart, statsFrames, statsFps, type StudioData, type Stats } from "../src/lib/stats";
 
 const number = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 4 });
 const condensed = '"Clip Barlow Condensed", sans-serif';
@@ -79,11 +80,20 @@ function GoldBurst({ age }: { age: number }) {
   </div>;
 }
 
-export function StatsFrame({ data, frame, picture }: {
-  data: Stats;
-  frame: number;
-  picture: (src: string) => React.ReactNode;
-}) {
+type FrameProps = { frame: number; picture: (src: string) => React.ReactNode };
+
+export function StatsFrame({ data, frame, picture }: FrameProps & { data: StudioData }) {
+  if (!("years" in data)) return <TowerFrame data={data} frame={frame} picture={picture} />;
+  const start = outroStart(data);
+  const opacity = data.subscribeAnimation === "none" ? 1 : ease((start - frame) / rankingFadeFrames);
+  return <div style={{ containerType: "inline-size", width: "100%", height: "100%", position: "relative", overflow: "hidden",
+    background: "linear-gradient(#faf9f5 42%, #e4e8ec)", fontFamily: '"Clip Inter", sans-serif', color: "#142137", lineHeight: 1 }}>
+    {opacity > 0 && <div style={{ opacity }}><RaceFrame data={data} frame={frame} picture={picture} /></div>}
+    <Ending data={data} frame={frame} />
+  </div>;
+}
+
+function TowerFrame({ data, frame, picture }: FrameProps & { data: Stats }) {
   const offset = data.curiosityHook ? hookFrames : 0;
   const timeline = statsTimeline(data);
   const items = timeline.map(entry => entry.item);
@@ -143,11 +153,7 @@ export function StatsFrame({ data, frame, picture }: {
   const remainingRise = to - elevation;
   const readout = climb ? ease((remainingRise - 8) / 12) * ease(move / 0.3) : 0;
   const start = outroStart(data);
-  const progress = (frame - start) / Math.max(1, statsFrames(data) - start);
-  const hasEnding = data.subscribeAnimation !== "none";
-  const fade = hasEnding ? ease((frame - start + rankingFadeFrames) / rankingFadeFrames) : 0;
-  const lift = hasEnding ? ease((frame - start + 4) / 12) : 0;
-  const motion = subscribeMotion(Math.min(0.9, Math.max(0, (progress - 0.14) / 0.86)));
+  const fade = data.subscribeAnimation !== "none" ? ease((frame - start + rankingFadeFrames) / rankingFadeFrames) : 0;
   // Project the three faces separately for the climb. Chromium clips 3D
   // layers crossing the viewport edge during long tracking shots.
   const front = `translate(${13 * sy}cqw,${-13 * sp * cy}cqw) matrix(${cy},${sp * sy},0,${cp},0,0)`;
@@ -236,6 +242,18 @@ export function StatsFrame({ data, frame, picture }: {
         </div>
       </div>
     </div>}
+    <Ending data={data} frame={frame} climb={climb} close={close} reveal={reveal} />
+  </div>;
+}
+
+function Ending({ data, frame, climb = false, close = 0, reveal = 1 }: {
+  data: StudioData; frame: number; climb?: boolean; close?: number; reveal?: number;
+}) {
+  const start = outroStart(data);
+  const progress = (frame - start) / Math.max(1, statsFrames(data) - start);
+  const lift = data.subscribeAnimation !== "none" ? ease((frame - start + 4) / 12) : 0;
+  const motion = subscribeMotion(Math.min(0.9, Math.max(0, (progress - 0.14) / 0.86)));
+  return <>
     {data.channelName && <div style={{ position: "absolute", opacity: reveal, bottom: 12 + 78 * lift - (climb ? 3 * close : 0) + "cqw", left: "6%", width: "88%",
       textAlign: "center", overflowWrap: "anywhere", letterSpacing: "-0.04em", lineHeight: 1.12,
       fontWeight: 700, fontSize: 3.6 + 3.2 * lift + "cqw", textShadow: climb ? `0 .25cqw .8cqw rgb(6 18 46 / ${close})` : undefined, color: climb ? `color-mix(in srgb, white ${close * 100}%, #142137)` : "#142137" }}>{data.channelName}</div>}
@@ -248,7 +266,7 @@ export function StatsFrame({ data, frame, picture }: {
           : <SubscribeArtwork standalone style={data.subscribeAnimation} handle={data.channelName} color="#99E8C7" tapped={motion.tapped} />}
       </div>
     )}
-  </div>;
+  </>;
 }
 
 function EndButtons({ progress }: { progress: number }) {

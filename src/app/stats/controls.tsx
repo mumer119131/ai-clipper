@@ -1,6 +1,6 @@
 import { Switch } from "@/components/ui/switch";
 import { SUBSCRIBE_STYLES } from "@/lib/subscribe-animation";
-import type { Stats } from "@/lib/stats";
+import type { StudioData } from "@/lib/stats";
 
 function Range({ label, value, min, max, step, unit, change }: {
   label: string; value: number; min: number; max: number; step: number; unit: string; change: (n: number) => void;
@@ -13,10 +13,11 @@ function Range({ label, value, min, max, step, unit, change }: {
 
 const selectStyle = "mt-2 block h-11 w-full rounded-lg border border-border bg-card px-3";
 export function StatsControls({ data, update, audio, chooseAudio }: {
-  data: Stats; update: (next: Stats) => void; audio: File | null; chooseAudio: (file: File | null) => void;
+  data: StudioData; update: (next: StudioData) => void; audio: File | null; chooseAudio: (file: File | null) => void;
 }) {
-  const patch = (changes: Partial<Stats>) => update({ ...data, ...changes });
+  const patch = (changes: Partial<StudioData>) => update({ ...data, ...changes } as StudioData);
   return <div className="divide-y divide-border border-y border-border text-sm">
+    {!("years" in data) && <>
     <fieldset className="pb-4">
       <legend className="py-4 font-semibold">Camera style</legend>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -59,7 +60,7 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
           <div className="flex justify-between"><label htmlFor="autoFacts">Fill empty facts with comparisons from the data</label>
             <Switch id="autoFacts" checked={data.autoFacts} onCheckedChange={autoFacts => patch({ autoFacts })} /></div>
           <label>Frequency
-            <select className={selectStyle} value={data.factFrequency} onChange={e => patch({ factFrequency: e.target.value as Stats["factFrequency"] })}>
+            <select className={selectStyle} value={data.factFrequency} onChange={e => patch({ factFrequency: e.target.value as typeof data.factFrequency })}>
               <option value="every">Every entry with a fact</option><option value="third">Every third entry</option>
               <option value="fifth">Every fifth entry</option><option value="random">Random · one per group of four</option>
             </select>
@@ -78,16 +79,17 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
         <Range label="Extra time on #1" value={data.winnerHold} min={1.5} max={6} step={0.5} unit="s" change={winnerHold => patch({ winnerHold })} />
       </div>
     </details>
+    </>}
     <details>
       <summary className="cursor-pointer py-4 font-semibold">Music and sound effects</summary>
       <div className="grid gap-5 pb-5">
-        <div className="flex items-center justify-between"><label htmlFor="ticks">Counter ticks</label>
+        <div className="flex items-center justify-between"><label htmlFor="ticks">{"years" in data ? "Timeline ticks" : "Counter ticks"}</label>
           <Switch id="ticks" checked={data.soundEffects} onCheckedChange={soundEffects => patch({ soundEffects })} /></div>
-        <div className="flex items-center justify-between"><label htmlFor="podium">Winner sounds · buildup and impact</label>
+        <div className="flex items-center justify-between"><label htmlFor="podium">{"years" in data ? "Final reveal sound" : "Winner sounds · buildup and impact"}</label>
           <Switch id="podium" checked={data.podiumSounds} onCheckedChange={podiumSounds => patch({ podiumSounds })} /></div>
         <Range label="Effects volume" min={0} max={100} step={1} value={Math.round(data.effectsVolume * 100)} unit="%" change={v => patch({ effectsVolume: v / 100 })} />
         <label>Background track
-          <select className={selectStyle} value={data.background} onChange={e => patch({ background: e.target.value as Stats["background"] })}>
+          <select className={selectStyle} value={data.background} onChange={e => patch({ background: e.target.value as StudioData["background"] })}>
             <option value="none">Off</option><option value="pulse">Pulse · Instrumental</option><option value="custom">My audio file</option>
           </select>
         </label>
@@ -106,7 +108,7 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
           <input className="mt-2 block border border-border bg-card" placeholder="@yourchannel" maxLength={32} value={data.channelName} onChange={e => patch({ channelName: e.target.value })} />
         </label>
         <label>Subscribe + follow end screen
-          <select className={selectStyle} value={data.subscribeAnimation} onChange={e => patch({ subscribeAnimation: e.target.value as Stats["subscribeAnimation"] })}>
+          <select className={selectStyle} value={data.subscribeAnimation} onChange={e => patch({ subscribeAnimation: e.target.value as StudioData["subscribeAnimation"] })}>
             <option value="none">Off</option>
             {SUBSCRIBE_STYLES.map(style => <option key={style.id} value={style.id}>{style.name}</option>)}
           </select>
