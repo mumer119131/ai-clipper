@@ -42,7 +42,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       }
       manualYoutubeUploads.add(id);
       try {
-        const clip = await db.clip.findUnique({ where: { id }, include: { youtubeUpload: true, video: { select: { creatorChannelId: true } } } });
+        const clip = await db.clip.findUnique({ where: { id }, include: { youtubeUpload: true, video: { select: { creatorChannelId: true, sourceType: true } } } });
         if (!clip?.filePath || !isRenderedPath(clip.filePath)) {
           throw new Error("Only rendered clips can be published.");
         }
@@ -88,7 +88,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           filePath: clip.filePath,
           title,
           description: String(body.description ?? ""),
-          tags: Array.isArray(body.tags) ? body.tags : [],
+          tags: clip.video.sourceType === "stats" ? JSON.parse(clip.hashtags) : Array.isArray(body.tags) ? body.tags : [],
           privacy: body.privacy ?? "private",
           publishAt,
           onProgress: (f) => {

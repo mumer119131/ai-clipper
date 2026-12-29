@@ -51,7 +51,7 @@ export async function publishExportBatch(videoId: string, clipIds: string[], sel
         }
       } else for (const clip of clips) {
         try {
-          let hashtags: string[] = []; try { hashtags = JSON.parse(clip.hashtags); } catch { /* Use title if no valid tags. */ }
+          let hashtags: string[] = []; try { if (video.sourceType !== "stats") hashtags = JSON.parse(clip.hashtags); } catch { /* Use title if no valid tags. */ }
           const caption = [clip.title, hashtags.filter(tag => typeof tag === "string").map(tag => `#${tag}`).join(" ")].filter(Boolean).join("\n\n").slice(0,2200);
           await queueMetaReel(clip.id, { platform: destination.platform, destinationId: destination.destinationId, caption, aiGenerated, scheduledAt: new Date(), slotCandidates: candidates }); queued++;
         } catch (error) { failures.push(`${destination.platform} · ${clip.title}: ${error instanceof Error ? error.message : "Could not queue."}`); }

@@ -78,7 +78,7 @@ export async function buildVideoPayload(videoId: string) {
       reason: c.reason,
       category: c.category,
       score: c.score,
-      hashtags: JSON.parse(c.hashtags) as string[],
+      hashtags: video.sourceType === "stats" ? [] : JSON.parse(c.hashtags) as string[],
       start: c.start,
       end: c.end,
       status: c.status,

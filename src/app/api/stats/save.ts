@@ -1,3 +1,4 @@
+import { statsSeo } from "@/lib/stats-seo";
 import { randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +11,7 @@ import type { StatsDelivery } from "@/lib/stats-delivery";
 
 export async function saveStatsExport(data: StudioData, delivery: StatsDelivery, buffer: Buffer, signal: AbortSignal) {
   const videoId = "stats-" + delivery.requestId;
+  const seo = delivery.youtube ?? statsSeo(data);
   const clipId = randomUUID();
   const file = renderedFilePath(videoId, clipId);
   const directory = path.dirname(file);
@@ -27,7 +29,7 @@ export async function saveStatsExport(data: StudioData, delivery: StatsDelivery,
       id: videoId, creatorChannelId: delivery.channelId, sourceType: "stats", ytId: videoId, url: "years" in data ? "/stats-over-time" : "/stats",
       title: data.title, channel: "years" in data ? "Stats over time" : "Stats Short", duration: Math.ceil(duration), status: "ready",
       clips: { create: {
-        id: clipId, title: data.title, ytTitle: data.title, ytDescription: data.title, start: 0, end: duration,
+        id: clipId, title: data.title, ytTitle: seo.title, ytDescription: seo.description, hashtags: JSON.stringify(seo.tags), start: 0, end: duration,
         status: "done", filePath: file, renderVersion: randomUUID(), qualityStatus,
         qualityReport: JSON.stringify(report), qualityReviewedAt: new Date(),
       } },

@@ -420,7 +420,7 @@ export async function prepareClipMetadata(
 
   // Cached from a previous open
   if (clip.ytTitle && clip.ytDescription) {
-    return { title: clip.ytTitle, description: clip.ytDescription, generated: true };
+    return { title: clip.ytTitle, description: clip.ytDescription, generated: clip.video.sourceType !== "stats" };
   }
 
   const { defaultProvider, modelFor } = await import("@/lib/ai/providers");

@@ -1,8 +1,10 @@
+import { statsSeoSchema } from "./stats-seo";
 import { z } from "zod";
 import { PUBLISHING_PLATFORMS } from "./publishing-plan";
 
 const target = z.object({ platform: z.enum(PUBLISHING_PLATFORMS), destinationId: z.string().min(1).max(200) });
 export const deliverySchema = z.object({
+  youtube: statsSeoSchema.optional(),
   requestId: z.string().uuid(),
   channelId: z.string().min(1),
   mode: z.enum(["library", "now", "schedule"]),

@@ -280,7 +280,7 @@ export default function StatsEditor({ channel, race }: { channel: StatsChannel; 
           {saved ? <div role="status" className="rounded-xl border border-border bg-card p-4 text-sm">
             <p>{saved.message}</p>
             <Link href={"/videos/" + saved.videoId} className="mt-2 inline-block font-medium text-primary underline">Open export and publishing queue</Link>
-          </div> : <Delivery key={text + (audio?.name ?? "")} channel={channel} seconds={data ? statsFrames(data) / statsFps : 0}
+          </div> : <Delivery data={data} key={text + (audio?.name ?? "")} channel={channel} seconds={data ? statsFrames(data) / statsFps : 0}
             disabled={!data || loading || rendering || (data.background === "custom" && !audio)} onRender={render} />}
         </div>
   );
@@ -324,6 +324,10 @@ export default function StatsEditor({ channel, race }: { channel: StatsChannel; 
               onChange={e => update({ ...draft, title: e.target.value })} />
           </label>
           <label className="my-4 block text-xs text-muted-foreground">Unit<input className="mt-1 block text-sm text-foreground" value={draft.unit} maxLength={25} onChange={e => update({ ...draft, unit: e.target.value })} /></label>
+          {!("years" in draft) && <label className="mb-4 block text-xs text-muted-foreground">Data source (optional, YouTube description)
+            <input className="mt-1 block text-sm text-foreground" maxLength={150} value={draft.source}
+              onChange={e => update({ ...draft, source: e.target.value })} />
+          </label>}
           <StatsControls data={draft} update={update} audio={audio} chooseAudio={file => {
             setSaved(null);
             setDownload("");
