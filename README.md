@@ -92,9 +92,13 @@ the launcher after it reports success. If an update is interrupted, reopen the
 launcher to restore the previous installation. Database backups are in
 `bin/update-backup-*`.
 
-If your launcher predates **Update app**, close it and copy
-`windows-launcher.ps1`, `windows-update.ps1`, and `windows-update-db.mjs` from the
-latest ZIP's `scripts` folder into your existing `scripts` folder once. Then
+If your launcher predates **Update app** or an older updater fails immediately
+after the database backup, close the launcher. Copy `windows-launcher.ps1`,
+`windows-setup.ps1`, `windows-dependencies.ps1`, `windows-update.ps1`,
+`windows-update-files.mjs` and `windows-update-db.mjs` from the latest ZIP's
+`scripts` folder into your existing `scripts` folder once. Leave `bin`, `.env`,
+`prisma` and `storage` in place. Let any pending recovery finish on startup.
+If recovery fails, keep the backups and check `bin/logs/setup.err.log`. Then
 open **Start AI Clipper.cmd** and click **Update app**. Set **GitHub access**
 if the repository is private.
 

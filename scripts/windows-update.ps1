@@ -122,21 +122,7 @@ function Restore-Update {
     if (Test-Path -LiteralPath (Join-Path $saved.backup 'migration-started')) {
         Invoke-Checked $node @((Join-Path $pending 'windows-update-db.mjs'), 'restore', $root, $saved.backup)
     }
-    foreach ($entry in $saved.entries) {
-        $live = Join-Path $root $entry.name
-        $old = Join-Path $saved.backup $entry.name
-        if ($entry.copy) {
-            if (Test-Path -LiteralPath $old) { Copy-Item -LiteralPath $old -Destination $live -Force }
-            elseif (!$entry.existed -and (Test-Path -LiteralPath $live)) { Remove-Item -LiteralPath $live -Force }
-        }
-        elseif (Test-Path -LiteralPath $old) {
-            if (Test-Path -LiteralPath $live) { Remove-AppEntry $live }
-            Move-Item -LiteralPath $old -Destination $live
-        }
-        elseif (!$entry.existed -and (Test-Path -LiteralPath $live)) {
-            Remove-AppEntry $live
-        }
-    }
+    Invoke-Checked $node @((Join-Path $pending 'windows-update-files.mjs'), 'restore', $root)
     Remove-Item -LiteralPath $pending -Recurse -Force
 }
 
@@ -145,8 +131,9 @@ function Restore-Update {
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Set-Location -LiteralPath $root
 $env:Path = "$tools;$(Split-Path -Parent $node);$env:Path"
-$scratch = Join-Path $tools ('update-download-' + [Guid]::NewGuid().ToString('N'))
+$scratch = Join-Path $tools ('upd-' + [Guid]::NewGuid().ToString('N').Substring(0, 12))
 
+$ownsPending = $false
 try {
     if ($InstallRoot) {
         Restore-Update
@@ -180,6 +167,7 @@ try {
     $unpacked = Join-Path $scratch 'source'
     Save-AppArchive $commit $archive $token
     $token = $null
+    Write-Stage 'Unpacking the app update...'
     Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
     $directories = @(Get-ChildItem -LiteralPath $unpacked -Directory)
     if ($directories.Count -ne 1) { throw 'The GitHub archive has an unexpected layout.' }
@@ -192,9 +180,9 @@ try {
         'tsconfig.json', 'postcss.config.mjs', 'eslint.config.mjs', 'components.json',
         'README.md', '.env.example', 'Start AI Clipper.cmd')
     $scriptFiles = @(Get-ChildItem -LiteralPath (Join-Path $source 'scripts') -File -Recurse | ForEach-Object {
-        $_.FullName.Substring($source.Length + 1)
+        $_.FullName.Substring($source.Length + 1).Replace([char]92, [char]47)
     })
-    foreach ($name in ($paths + @('scripts/windows-launcher.ps1', 'scripts/windows-setup.ps1', 'scripts/windows-update.ps1', 'scripts/windows-update-db.mjs', 'scripts/windows-dependencies.ps1'))) {
+    foreach ($name in ($paths + @('scripts/windows-launcher.ps1', 'scripts/windows-setup.ps1', 'scripts/windows-update.ps1', 'scripts/windows-update-db.mjs', 'scripts/windows-update-files.mjs', 'scripts/windows-dependencies.ps1'))) {
         if (!(Test-Path -LiteralPath (Join-Path $source $name))) { throw "The update archive is missing $name." }
     }
     . (Join-Path $PSScriptRoot 'windows-dependencies.ps1')
@@ -204,7 +192,7 @@ try {
     $backup = Join-Path $tools ('update-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     [void][IO.Directory]::CreateDirectory($backup)
     $entries = foreach ($name in ($paths + $scriptFiles + $buildEntries)) {
-        @{ name = $name; existed = (Test-Path -LiteralPath (Join-Path $root $name)); copy = ($name -match '^scripts[\/]') }
+        @{ name = $name; existed = (Test-Path -LiteralPath (Join-Path $root $name)); copy = $name.StartsWith('scripts/') }
     }
 
     # Publish recovery information before touching the installation.
@@ -212,27 +200,15 @@ try {
     [void][IO.Directory]::CreateDirectory($recovery)
     Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $recovery 'windows-update.ps1')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'windows-update-db.mjs') -Destination $recovery
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'windows-update-files.mjs') -Destination $recovery
     @{ backup = $backup; entries = @($entries) } | ConvertTo-Json -Depth 4 |
         Set-Content -LiteralPath (Join-Path $recovery 'journal.json') -Encoding UTF8
     Write-Stage 'Backing up the local database...'
     Invoke-Checked $node @((Join-Path $recovery 'windows-update-db.mjs'), 'backup', $root, $backup)
-    Move-Item -LiteralPath $recovery -Destination $pending
-
-    foreach ($entry in $entries) {
-        $live = Join-Path $root $entry.name
-        $old = Join-Path $backup $entry.name
-        $new = Join-Path $source $entry.name
-        if ($entry.existed) {
-            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $old))
-            if ($entry.copy) { Copy-Item -LiteralPath $live -Destination $old }
-            else { Move-Item -LiteralPath $live -Destination $old }
-        }
-        if (Test-Path -LiteralPath $new) {
-            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $live))
-            if ($entry.copy) { Copy-Item -LiteralPath $new -Destination $live -Force }
-            else { Move-Item -LiteralPath $new -Destination $live }
-        }
-    }
+    [IO.Directory]::Move($recovery, $pending)
+    $ownsPending = $true
+    Write-Stage 'Installing app files...'
+    Invoke-Checked $node @((Join-Path $pending 'windows-update-files.mjs'), 'apply', $root, $source)
 
     $powershell = Join-Path $PSHOME 'powershell.exe'
     $setupArguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
@@ -258,7 +234,8 @@ try {
     Invoke-Checked $node @('node_modules/prisma/build/index.js', 'migrate', 'deploy')
     [IO.File]::WriteAllText($stamp, $commit)
     # Rename the recovery journal as the commit point.
-    Move-Item -LiteralPath $pending -Destination (Join-Path $scratch 'finished')
+    [IO.Directory]::Move($pending, (Join-Path $scratch 'finished'))
+    $ownsPending = $false
     foreach ($name in @('node_modules', '.next')) {
         $oldBuild = Join-Path $backup $name
         if (Test-Path -LiteralPath $oldBuild) {
@@ -268,9 +245,12 @@ try {
     Complete-Update ('App updated to ' + $commit.Substring(0, 8) + '. Close and reopen the launcher.')
 }
 catch {
-    [Console]::Error.WriteLine($_.Exception.Message)
-    if (!$InstallRoot -and (Test-Path -LiteralPath $pending)) {
-        try { Restore-Update }
+    [Console]::Error.WriteLine(("Updater line {0}: {1}" -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message))
+    if ($ownsPending -and (Test-Path -LiteralPath $pending)) {
+        try {
+            Restore-Update
+            Write-Stage 'Update failed. Previous app restored. Check setup.err.log in Open logs.'
+        }
         catch { [Console]::Error.WriteLine('Recovery could not finish. Close other apps using this folder and reopen the launcher. ' + $_.Exception.Message) }
     }
     exit 1

@@ -30,8 +30,8 @@ try {
       throw new Error("The updater requires a local SQLite file path.");
     }
     const database = path.resolve(root, "prisma", filename);
-    const relative = path.relative(root, database).toLowerCase();
-    if (/^(?:src|public|remotion|scripts|node_modules|\.next|prisma[\/]migrations)(?:[\/]|$)/.test(relative)) {
+    const relative = path.relative(root, database).replaceAll("\\", "/").toLowerCase();
+    if (/^(?:src|public|remotion|scripts|node_modules|\.next|prisma\/migrations)(?:\/|$)/.test(relative)) {
       throw new Error("Move the SQLite database to storage or prisma before updating.");
     }
     const existed = existsSync(database);
