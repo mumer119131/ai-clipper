@@ -115,14 +115,14 @@ console.log("PASS: manual tower scale, fixed comparisons and automatic overview"
 const { statsPresetSchema, renderStatsSchema, raceSchema } = load("../src/lib/stats.ts");
 const logo = "data:image/webp;base64,UklGRg==";
 const branded = { ...climb, channelName: "StatRise", channelLogo: logo };
-const style = statsPresetSchema(false).parse({ ...branded, delivery, youtube: { title: "Other" } });
+const style = statsPresetSchema("tower").parse({ ...branded, delivery, youtube: { title: "Other" } });
 assert.equal(style.channelLogo, logo);
 assert.equal(style.channelName, "StatRise");
 assert.equal(style.cameraStyle, "climb");
 for (const key of ["items", "title", "unit", "source", "delivery", "youtube"]) assert(!(key in style));
 assert(!renderStatsSchema.safeParse({ ...branded, channelLogo: "https://example.com/logo.png" }).success);
 const brandedRace = raceSchema.parse({ ...require("../public/stats/population.json"), channelLogo: logo, channelName: "StatRise", subscribeAnimation: "buttons" });
-const raceStyle = statsPresetSchema(true).parse(brandedRace);
+const raceStyle = statsPresetSchema("race").parse(brandedRace);
 assert(!("years" in raceStyle || "items" in raceStyle || "source" in raceStyle || "cameraStyle" in raceStyle));
 assert.equal(raceStyle.channelLogo, logo);
 for (const data of [branded, brandedRace]) {

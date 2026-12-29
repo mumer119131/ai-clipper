@@ -6,7 +6,7 @@ import { makeCancelSignal, renderMedia, selectComposition } from "@remotion/rend
 import { getServeUrl } from "@/lib/pipeline/render";
 import { autoRenderConcurrency } from "@/lib/generation-settings";
 import { deliverySchema, type StatsDelivery } from "@/lib/stats-delivery";
-import { renderRaceSchema, renderStatsSchema, statsFrames, statsFps } from "@/lib/stats";
+import { renderBattleSchema, renderRaceSchema, renderStatsSchema, statsFrames, statsFps } from "@/lib/stats";
 
 let busy = false;
 
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   if (typeof raw !== "string" || raw.length > 3_100_000) return new Response("Invalid ranking.", { status: 400 });
   let input: unknown;
   try { input = JSON.parse(raw); } catch { return new Response("Invalid JSON.", { status: 400 }); }
-  const schema = input && typeof input === "object" && "years" in input ? renderRaceSchema : renderStatsSchema;
+  const schema = input && typeof input === "object" ? ("rounds" in input ? renderBattleSchema : "years" in input ? renderRaceSchema : renderStatsSchema) : renderStatsSchema;
   const parsed = schema.safeParse(input);
   if (!parsed.success) return new Response("Check the ranking and pictures.", { status: 400 });
   let delivery: StatsDelivery | undefined;
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
       await writeFile(file, new Uint8Array(await audio.arrayBuffer()));
     }
     const speech = [];
-    if ("years" in parsed.data && parsed.data.narration) {
+    if ("narration" in parsed.data && parsed.data.narration) {
       const { raceNarration } = await import("@/lib/pipeline/race-narration");
       for (const { audio, frame, duration, rate } of await raceNarration(parsed.data, request.signal)) {
         const src = "race-" + randomUUID() + ".wav";

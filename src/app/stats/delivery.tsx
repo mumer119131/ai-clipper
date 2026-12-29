@@ -31,7 +31,7 @@ export function Delivery({ data, channel, seconds, disabled, onRender }: {
     <div className="flex flex-wrap justify-between gap-2"><strong>Save and publish</strong><span className="text-primary">{channel.name}</span></div>
     {automatic && <details className="min-w-0 rounded-lg border border-border p-3">
       <summary className="cursor-pointer font-medium">YouTube details
-        <span className="ml-2 text-xs text-primary">{Object.keys(edits).length ? "Edited" : "Auto from JSON"}</span>
+        <span className="ml-2 text-xs text-primary">{Object.keys(edits).length ? "Edited" : data && "rounds" in data && !data.autoSeo ? "Manual" : "Auto from JSON"}</span>
       </summary>
       <div className="mt-3 grid min-w-0 gap-3 text-xs">
         <p className="text-muted-foreground">Saved with this export. Changing the chart resets edits.</p>
@@ -48,7 +48,7 @@ export function Delivery({ data, channel, seconds, disabled, onRender }: {
             value={keywords} onChange={e => edit({ ...edits, tags: e.target.value })} />
           <span className="text-muted-foreground">Separate keywords with commas. Leave out #.</span>
         </label>
-        <button type="button" className="justify-self-start font-medium text-primary" onClick={() => edit({})}>Restore automatic details</button>
+        <button type="button" className="justify-self-start font-medium text-primary" onClick={() => edit({})}>Reset details</button>
       </div>
     </details>}
     {automatic && !checked.success && <p role="alert" className="text-xs text-destructive">

@@ -1,15 +1,16 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { battleCommentary } from "../battle";
 import { raceCommentary } from "../race-plan";
-import { outroStart, type Race } from "../stats";
+import { outroStart, type Battle, type Race } from "../stats";
 import { synthesizeNarration } from "./narration";
 
 type VoiceLine = { audio: Buffer; frames: number };
 const cache = new Map<string, VoiceLine>();
 let queue = Promise.resolve();
 
-async function lineAudio(data: Race, text: string, signal: AbortSignal) {
+async function lineAudio(data: Race | Battle, text: string, signal: AbortSignal) {
   const key = data.narrationVoice + "|" + text;
   const work = queue.then(async () => {
     signal.throwIfAborted();
@@ -31,8 +32,8 @@ async function lineAudio(data: Race, text: string, signal: AbortSignal) {
   return work;
 }
 
-export async function raceNarration(data: Race, signal: AbortSignal) {
-  const lines = raceCommentary(data);
+export async function raceNarration(data: Race | Battle, signal: AbortSignal) {
+  const lines = "rounds" in data ? battleCommentary(data) : raceCommentary(data);
   const output = [];
   for (const [i, line] of lines.entries()) {
     const spoken = await lineAudio(data, line.text, signal);

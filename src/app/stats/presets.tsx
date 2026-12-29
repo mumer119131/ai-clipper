@@ -16,7 +16,7 @@ export function StatsPresets({ initial, channelId, data, unavailable, apply, bus
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const current = list.find(item => item.id === selected);
-  const race = "years" in data;
+  const kind = "rounds" in data ? "battle" : "years" in data ? "race" : "tower";
   async function run(action: "load" | "save" | "update" | "delete") {
     if (busy || (action !== "save" && !current)) return;
     if (action === "delete" && !window.confirm('Delete preset “' + current!.name + '”?')) return;
@@ -25,18 +25,18 @@ export function StatsPresets({ initial, channelId, data, unavailable, apply, bus
     setMessage("");
     try {
       if (action === "delete") {
-        await deleteStatsPreset(channelId, race, selected);
+        await deleteStatsPreset(channelId, kind, selected);
         setList(list.filter(p => p.id !== selected));
         setSelected("");
         setMessage("Preset deleted.");
       } else if (action === "load") {
-        const style = await readStatsPreset(channelId, race, selected);
+        const style = await readStatsPreset(channelId, kind, selected);
         if (!style) return setMessage("Preset no longer available. Refresh this page.");
         apply(style);
         setMessage(style.background === "custom" ? "Preset applied. Select your audio file again." : "Preset applied.");
       } else {
-        const result = await saveStatsPreset(channelId, race, action === "update" ? selected : null,
-          action === "update" ? current!.name : name, statsPresetSchema(race).parse(data));
+        const result = await saveStatsPreset(channelId, kind, action === "update" ? selected : null,
+          action === "update" ? current!.name : name, statsPresetSchema(kind).parse(data));
         if (!result.preset) return setMessage(result.error);
         const saved = result.preset;
         setList([...list.filter(p => p.id !== saved.id), saved].sort((a,b) => a.name.localeCompare(b.name)));

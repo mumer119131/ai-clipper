@@ -14,6 +14,26 @@ export const statsSeoSchema = z.object({
 export type StatsSeo = z.infer<typeof statsSeoSchema>;
 
 export function statsSeo(data: StudioData): StatsSeo {
+  if ("rounds" in data) {
+    const title = clean(data.title) || "Head-to-head";
+    if (!data.autoSeo) return { title, description: title, tags: [] };
+    const names = data.items.map(item => clean(item.name));
+    const match = names.join(" vs ");
+    const rounds = data.multipleRounds ? data.rounds : data.rounds.slice(0, 1);
+    const labels = rounds.map(round => clean(round.label));
+    const tags: string[] = [];
+    for (const value of [match, title, ...names, "head to head", "stats comparison", data.branding ? data.channelName : "",
+      ...labels, ...rounds.map(r => r.unit)]) {
+      const tag = tagText(value);
+      if (tag && tag.length <= 60 && !tags.some(t => t.toLowerCase() === tag.toLowerCase()) && tagCost([...tags, tag]) <= 500) tags.push(tag);
+      if (tags.length === 15) break;
+    }
+    const description = [match + " — " + title, "Who comes out on top? Compare " + labels.join(", ") + ".",
+      "Each round is worth one point. Ties score zero.", data.source && "Data source: " + clean(data.source),
+      data.branding && data.channelName && "Subscribe to " + clean(data.channelName) + " for more battles.",
+      "#HeadToHead #Comparison #Shorts"].filter(Boolean).join("\n\n");
+    return { title: title.includes(match) ? title : (match + " | " + title).slice(0, 100).replace(/[\uD800-\uDBFF]$/, ""), description, tags };
+  }
   const race = "years" in data;
   const count = race ? Math.min(data.topN, data.items.length) : data.items.length;
   const topic = clean(data.title) || "Ranking";

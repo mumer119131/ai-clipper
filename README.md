@@ -30,6 +30,27 @@ INGEST → TRANSCRIPT → AI HIGHLIGHTS → [your review] → DOWNLOAD → RENDE
    captions and is the fallback when FFmpeg with libass is unavailable. Set
    `RENDER_ENGINE=remotion` to use the full browser effects for every export.
 
+## Head-to-head battles
+
+Open **Studio → Head-to-head** or visit `/battles`. Use the table or import
+[the sample battle](public/stats/battle.json). The first item is on the left.
+Use two different names and 1–30 rounds. For example, a sprint round can use
+`{"label":"100 m sprint","left":10.2,"right":10.1,"unit":"seconds","lowerWins":true}`.
+Use nonnegative numbers. Higher wins by default. Each win earns one point.
+An equal value adds no points, and equal final scores produce a draw.
+
+**Multiple rounds** can be turned off to play only the first round.
+Choose flags or upload pictures, then customize the intro, reveals, scoreboard,
+finale, sound and optional Kokoro voice in **Battle effects** and the sections
+below it. Narrated rounds last at least four seconds. Presets belong to the
+selected channel and preserve the current contestants and rounds when applied.
+Use **Save my JSON** to keep the matchup. Local pictures and custom audio need
+to be selected again when importing.
+
+**Render MP4 only** creates a download. **Save and publish** also supports
+Library, scheduling and immediate publishing. Check the connected destinations
+and the editable YouTube details before approving a public post.
+
 ## Discord Reuploader
 
 Send a public YouTube, X, or Instagram video link from Discord or the Reuploader tab. Map Discord channels to creator channels, then review, publish, or schedule complete videos on YouTube, Facebook, and Instagram. Configure the bot and routes in **Settings → Discord**. See [Reuploader setup and recovery](docs/reuploader.md).

@@ -1,3 +1,4 @@
+import { battlePlan, battleSounds } from "./battle";
 import { racePlan, raceEnd, raceHold, summaryDuration } from "./race-plan";
 import { NARRATION_VOICES, DEFAULT_NARRATION_VOICE } from "./narration-voices";
 export { raceIntro, raceEnd } from "./race-plan";
@@ -68,17 +69,56 @@ const raceBase = statsSchema.pick({
   years: z.array(z.number().int().min(0).max(9999)).min(2).max(250),
   items: z.array(raceEntry).min(2).max(40),
 });
+const contender = entry.pick({ name: true, image: true });
+const roundValue = z.number().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const battleBase = statsSchema.pick({
+  title: true, source: true, soundEffects: true, podiumSounds: true, effectsVolume: true,
+  background: true, backgroundVolume: true, channelName: true, channelLogo: true,
+  subscribeAnimation: true, subscribeDuration: true,
+}).extend({
+  items: z.array(contender).length(2),
+  rounds: z.array(z.object({
+    label: z.string().trim().min(1).max(36),
+    unit: z.string().trim().max(18).default(""),
+    left: roundValue, right: roundValue,
+    lowerWins: z.boolean().default(false),
+  })).min(1).max(30),
+  multipleRounds: z.boolean().default(true),
+  vsIntro: z.boolean().default(true),
+  showImages: z.boolean().default(true),
+  showBars: z.boolean().default(true),
+  animatedBars: z.boolean().default(true),
+  liveScore: z.boolean().default(true),
+  roundSuspense: z.boolean().default(true),
+  roundWinners: z.boolean().default(true),
+  finalResult: z.boolean().default(true),
+  celebration: z.boolean().default(true),
+  branding: z.boolean().default(true),
+  autoSeo: z.boolean().default(true),
+  secondsPerRound: z.number().min(2).max(10).default(4),
+  narration: raceBase.shape.narration,
+  narrationVoice: raceBase.shape.narrationVoice,
+});
+export type Battle = z.infer<typeof battleBase>;
+function distinctNames(data: Battle) {
+  return data.items[0]?.name.toLowerCase() !== data.items[1]?.name.toLowerCase();
+}
+export const battleSchema = battleBase.refine(distinctNames, "Use two different names.");
+const battlePreset = battleBase.omit({ title: true, source: true, items: true, rounds: true });
+
 // A preset only owns presentation. The open dataset and publishing choices stay local.
 const content = { title: true, unit: true, source: true, items: true } as const;
 const towerPreset = statsSchema.omit(content);
 const racePreset = raceBase.omit({ ...content, years: true });
-export function statsPresetSchema(race: boolean) {
-  return race ? racePreset : towerPreset;
+export type StudioKind = "tower" | "race" | "battle";
+export function statsPresetSchema(kind: StudioKind) {
+  if (kind === "battle") return battlePreset;
+  return kind === "race" ? racePreset : towerPreset;
 }
-export type StatsStyle = z.infer<typeof towerPreset> | z.infer<typeof racePreset>;
+export type StatsStyle = z.infer<typeof towerPreset> | z.infer<typeof racePreset> | z.infer<typeof battlePreset>;
 
 export type Race = z.infer<typeof raceBase>;
-export type StudioData = Stats | Race;
+export type StudioData = Stats | Race | Battle;
 function validateRace(data: Race, ctx: z.RefinementCtx) {
   if (data.years.some((year, i) => i > 0 && year <= data.years[i - 1])) {
     ctx.addIssue({ code: "custom", path: ["years"], message: "Enter unique years in increasing order." });
@@ -92,6 +132,9 @@ function validateRace(data: Race, ctx: z.RefinementCtx) {
 }
 export const raceSchema = raceBase.superRefine(validateRace);
 const embeddedImage = z.string().max(120000).regex(/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/).optional();
+export const renderBattleSchema = battleBase.extend({
+  items: z.array(contender.extend({ image: embeddedImage })).length(2),
+}).refine(distinctNames, "Use two different names.");
 export const renderRaceSchema = raceBase.extend({
   items: z.array(raceEntry.extend({ image: embeddedImage })).min(2).max(40),
 }).superRefine(validateRace);
@@ -215,6 +258,7 @@ export function pullbackStart(data: Stats) {
 
 export function outroStart(data: StudioData) {
   const fade = data.subscribeAnimation === "none" ? 0 : rankingFadeFrames;
+  if ("rounds" in data) return battlePlan(data).end + fade;
   if ("years" in data) return raceEnd(data) + raceHold(data) + (data.endingSummary ? summaryDuration : 0) + fade;
   return pullbackStart(data) + pullbackFrames + rankingHoldFrames + fade;
 }
@@ -224,7 +268,7 @@ export function statsFrames(data: StudioData) {
 }
 
 export function backgroundGain(data: StudioData, frame: number) {
-  return data.backgroundVolume * ("years" in data && data.narration ? .45 : 1) * Math.min(1, frame / 9, (statsFrames(data) - frame) / statsFps);
+  return data.backgroundVolume * ("narration" in data && data.narration ? .45 : 1) * Math.min(1, frame / 9, (statsFrames(data) - frame) / statsFps);
 }
 
 export const buttonPresses = [0.46, 0.76] as const;
@@ -266,8 +310,8 @@ function raceSounds(data: Race) {
 }
 
 export function statsSounds(data: StudioData) {
-  const sounds = "years" in data ? raceSounds(data) : towerSounds(data);
-  if (data.subscribeAnimation === "buttons") {
+  const sounds = "rounds" in data ? battleSounds(data) : "years" in data ? raceSounds(data) : towerSounds(data);
+  if (data.subscribeAnimation === "buttons" && (!("rounds" in data) || data.soundEffects)) {
     const start = outroStart(data);
     const length = statsFrames(data) - start;
     for (const at of buttonPresses) {

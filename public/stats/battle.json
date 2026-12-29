@@ -1,0 +1,16 @@
+{
+  "title": "Population showdown",
+  "source": "World Bank · SP.POP.TOTL",
+  "items": [
+    { "name": "Japan", "image": "/stats/flags/jp.png" },
+    { "name": "Brazil", "image": "/stats/flags/br.png" }
+  ],
+  "rounds": [
+    { "label": "1960", "unit": "people", "left": 93216000, "right": 72388126 },
+    { "label": "1970", "unit": "people", "left": 103403000, "right": 95375651 },
+    { "label": "1980", "unit": "people", "left": 116807000, "right": 121207461 },
+    { "label": "2000", "unit": "people", "left": 126843000, "right": 174018282 },
+    { "label": "2023", "unit": "people", "left": 124516650, "right": 211140729 }
+  ],
+  "subscribeAnimation": "buttons"
+}
