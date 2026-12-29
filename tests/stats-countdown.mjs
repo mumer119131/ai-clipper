@@ -41,3 +41,32 @@ for (let mask = 0; mask < 16; mask++) {
   assert.equal(new Set(cues.map(c => c.frame)).size, cues.length);
 }
 console.log("PASS: all 16 countdown combinations, comparisons, ties and audio timing");
+
+const custom = statsSchema.parse({ ...base, items: items.map((item, index) =>
+  index === 19 ? { ...item, fact: "The highest value in this countdown." } : item) });
+const winningFact = statsTimeline(custom).at(-1);
+assert.equal(winningFact.end, statsTimeline(base).at(-1).end);
+assert.equal(winningFact.fact, custom.items[19].fact);
+assert(statsFrames(custom) > statsFrames(base));
+assert.equal(statsFrames({ ...custom, showFacts: false }), statsFrames(base));
+const factFrame = frame => renderToStaticMarkup(React.createElement(StatsFrame, { frame, data: custom, picture: () => null }));
+assert(!factFrame(winningFact.end - 1).includes(winningFact.fact));
+assert(factFrame(winningFact.end + 7).includes(winningFact.fact));
+const auto = { ...custom, autoFacts: true };
+for (const [factFrequency, count] of [["every", 20], ["third", 6], ["fifth", 4], ["random", 5]]) {
+  const data = { ...auto, factFrequency };
+  const entries = statsTimeline(data);
+  assert.equal(entries.filter(entry => entry.fact).length, count);
+  assert.deepEqual(entries, statsTimeline(data));
+  assert(entries.slice(0, -1).every(entry => !entry.fact.includes("Country19")));
+  assert.equal(statsSounds(data).find(c => c.file === "winner.wav").frame, entries.at(-1).end);
+}
+const { deliverySchema } = load("../src/lib/stats-delivery.ts");
+const delivery = { channelId: "default", requestId: "bf86400f-362e-4f16-9417-bf766e1828e9", mode: "schedule",
+  targets: [{ platform: "youtube", destinationId: "demo" }], consent: true, aiGenerated: false };
+assert(deliverySchema.safeParse(delivery).success);
+for (const changes of [{ consent: false }, { targets: [] }, { mode: "library" }, { targets: [...delivery.targets, ...delivery.targets] }]) {
+  assert.equal(deliverySchema.safeParse({ ...delivery, ...changes }).success, false);
+}
+assert(!("delivery" in statsSchema.parse({ ...base, delivery })));
+console.log("PASS: fact placement, reading time, spoiler protection, delivery and consent");

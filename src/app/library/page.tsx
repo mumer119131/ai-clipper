@@ -14,9 +14,9 @@ export default async function LibraryPage() {
   const { active } = await getCreatorChannels();
   const presets = await listGenerationPresets();
   const projects = await db.video.findMany({
-    where: { creatorChannelId: active.id, sourceType: "clipper" },
+    where: { creatorChannelId: active.id, sourceType: { in: ["clipper", "stats"] } },
     orderBy: { createdAt: "desc" },
-    select: { id: true, title: true, channel: true, duration: true, thumbnail: true, status: true, _count: { select: { clips: true } } },
+    select: { sourceType: true, id: true, title: true, channel: true, duration: true, thumbnail: true, status: true, _count: { select: { clips: true } } },
   });
 
   return (

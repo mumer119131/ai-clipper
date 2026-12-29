@@ -4,11 +4,17 @@ import { z } from "zod";
 const entry = z.object({
   name: z.string().trim().min(1).max(24),
   value: z.number().positive().max(Number.MAX_SAFE_INTEGER),
+  fact: z.string().trim().max(100).optional(),
   image: z.string().trim().max(2048).optional(),
 });
 export const statsSchema = z.object({
   title: z.string().trim().min(1).max(54),
   unit: z.string().trim().min(1).max(25),
+  showFacts: z.boolean().default(true),
+  autoFacts: z.boolean().default(false),
+  factFrequency: z.enum(["every", "third", "fifth", "random"]).default("every"),
+  factSeed: z.number().int().nonnegative().max(2147483647).default(1),
+  factSeconds: z.number().min(0).max(10).default(0),
   curiosityHook: z.boolean().default(true),
   dynamicPacing: z.boolean().default(true),
   liveComparisons: z.boolean().default(true),
@@ -55,8 +61,45 @@ export const rankingFadeFrames = 9;
 
 export const hookFrames = 75;
 
+function factFor(data: Stats, items: Stats["items"], i: number) {
+  const item = items[i];
+  if (item.fact) return item.fact;
+  if (!data.autoFacts) return "";
+  const lowest = items[0];
+  if (item.value === lowest.value) {
+    const count = items.filter(other => other.value === lowest.value).length;
+    if (count === items.length) return "Every entry has the same value.";
+    return count > 1 ? count + " entries share the lowest value." : "The countdown starts with the smallest of " + items.length + " entries.";
+  }
+  // Only name entries already revealed, even during a suspense countdown.
+  const ratio = item.value / lowest.value;
+  if (ratio >= 2 && Number.isFinite(ratio)) {
+    return "About " + compact.format(ratio) + " times the value of " + lowest.name + ".";
+  }
+  return comparisonLabel(item.value, lowest.value).slice(1) + " above " + lowest.name + ", the first entry.";
+}
+
+function rankingFacts(data: Stats, items: Stats["items"]) {
+  if (!data.showFacts) return [];
+  const facts = items.map((_, i) => factFor(data, items, i));
+  if (data.factFrequency === "random") {
+    // One eligible entry per group of four. The same seed drives preview and export.
+    let seed = data.factSeed;
+    for (let i = 0; i < facts.length; i += 4) {
+      const candidates = facts.slice(i, i + 4).flatMap((text, j) => text ? [i + j] : []);
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      const selected = candidates[Math.floor(seed / 2 ** 32 * candidates.length)];
+      for (const index of candidates) if (index !== selected) facts[index] = "";
+    }
+    return facts;
+  }
+  const stride = data.factFrequency === "third" ? 3 : data.factFrequency === "fifth" ? 5 : 1;
+  return facts.map((fact, i) => (i + 1) % stride === 0 ? fact : "");
+}
+
 export function statsTimeline(data: Stats) {
   const items = [...data.items].sort((a, b) => a.value - b.value);
+  const facts = rankingFacts(data, items);
   let cursor = introFrames + (data.curiosityHook ? hookFrames : 0);
   return items.map((item, index) => {
     const rank = items.length - index;
@@ -67,7 +110,12 @@ export function statsTimeline(data: Stats) {
     const delay = suspense ? statsFps : 0;
     const end = Math.round(cursor + data.growthFraction * duration) + delay;
     cursor += duration + delay;
-    return { item, start, end, suspense, next: Math.round(cursor) };
+    const fact = facts[index] || "";
+    if (fact) {
+      const reading = data.factSeconds || Math.max(2, fact.length / 16, fact.split(/\s+/).length / 3);
+      cursor = Math.max(cursor, end + Math.ceil(reading * statsFps) + 12);
+    }
+    return { item, start, end, duration, suspense, fact, next: Math.round(cursor) };
   });
 }
 

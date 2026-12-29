@@ -70,7 +70,7 @@ export async function bulkRerenderProjects(projectIds: string[], presetId: strin
     if (deletingProjects.has(id)) { skipped.push(`${id}: project is being deleted.`); continue; }
     try {
       const result = await db.$transaction(async tx => {
-        const video = await tx.video.findFirst({ where: { id, creatorChannelId: active.id } });
+        const video = await tx.video.findFirst({ where: { id, creatorChannelId: active.id, sourceType: "clipper" } });
         if (!video) return { count: 0, reason: "Project is not in the selected channel." };
         const job = await tx.job.findFirst({ where: { videoId: id }, orderBy: { createdAt: "desc" } });
         if (!job || ["running", "queued", "awaiting"].includes(job.status)) return { count: 0, reason: `${video.title}: wait for processing or finish the review first.` };

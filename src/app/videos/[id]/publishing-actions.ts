@@ -1,4 +1,5 @@
 "use server";
+import { publishingDestinations } from "@/lib/publishing-destinations";
 import { db } from "@/lib/db";
 import { readAutopilot } from "@/lib/autopilot";
 import { upcomingSlots } from "@/lib/schedule";
@@ -13,12 +14,7 @@ async function load(videoId: string, clipIds: string[]) {
   const { active } = await getCreatorChannels();
   const video = await db.video.findFirst({ where: { id: videoId, creatorChannelId: active.id }, include: { clips: { where: { id: { in: clipIds } }, include: { youtubeUpload: true, metaPosts: true }, orderBy: [{ score: "desc" }, { start: "asc" }] } } });
   if (!video) throw new Error("This project is not in the selected creator channel. Refresh the page.");
-  const [youtube, meta] = await Promise.all([db.youtubeAccount.findUnique({ where: { id: active.id } }), db.metaAccount.findUnique({ where: { id: active.id } })]);
-  const destinations = [
-    { platform: "youtube" as const, id: youtube?.channelId ?? null, name: youtube?.channelTitle ?? "YouTube" },
-    { platform: "facebook" as const, id: meta?.pageId ?? null, name: meta?.pageName ?? "Facebook" },
-    { platform: "instagram" as const, id: meta?.instagramId ?? null, name: meta?.instagramUsername ? `@${meta.instagramUsername}` : "Instagram" },
-  ];
+  const { youtube, destinations } = await publishingDestinations(active.id);
   return { video, youtube, destinations };
 }
 export async function getPublishingPlan(videoId: string, clipIds: string[], mode: "now" | "schedule" = "now") {

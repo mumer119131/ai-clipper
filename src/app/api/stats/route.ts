@@ -5,7 +5,8 @@ import { availableParallelism } from "node:os";
 import { makeCancelSignal, renderMedia, selectComposition } from "@remotion/renderer";
 import { getServeUrl } from "@/lib/pipeline/render";
 import { autoRenderConcurrency } from "@/lib/generation-settings";
-import { renderStatsSchema } from "@/lib/stats";
+import { deliverySchema, type StatsDelivery } from "@/lib/stats-delivery";
+import { renderStatsSchema, statsFrames, statsFps } from "@/lib/stats";
 
 let busy = false;
 
@@ -26,6 +27,26 @@ export async function POST(request: Request) {
   try { input = JSON.parse(raw); } catch { return new Response("Invalid JSON.", { status: 400 }); }
   const parsed = renderStatsSchema.safeParse(input);
   if (!parsed.success) return new Response("Check the ranking and pictures.", { status: 400 });
+  let delivery: StatsDelivery | undefined;
+  if (form?.has("delivery")) {
+    if (request.headers.get("x-stats-delivery") !== "1") return new Response("Invalid request.", { status: 403 });
+    let plan: unknown;
+    try { plan = JSON.parse(String(form.get("delivery"))); } catch { return new Response("Invalid delivery.", { status: 400 }); }
+    const result = deliverySchema.safeParse(plan);
+    if (!result.success) return new Response("Review the destinations and approve delivery.", { status: 400 });
+    delivery = result.data;
+    const { getCreatorChannels } = await import("@/lib/creator-channels");
+    const { active } = await getCreatorChannels();
+    if (active.id !== delivery.channelId) return new Response("Channel changed. Refresh before rendering.", { status: 409 });
+    const seconds = statsFrames(parsed.data) / statsFps;
+    if (delivery.targets.some(t => (t.platform === "facebook" && seconds > 90) || (t.platform === "youtube" && seconds > 180))) {
+      return new Response("Shorten the video for the selected platforms.", { status: 400 });
+    }
+    const { db } = await import("@/lib/db");
+    if (await db.video.findUnique({ where: { id: "stats-" + delivery.requestId }, select: { id: true } })) {
+      return new Response("Already saved. Check the Library before retrying.", { status: 409 });
+    }
+  }
   if (busy) return new Response("Another stats video is rendering. Try again shortly.", { status: 409 });
   let staged: string | undefined;
   busy = true;
@@ -50,6 +71,24 @@ export async function POST(request: Request) {
       x264Preset: "veryfast", concurrency: autoRenderConcurrency(availableParallelism()),
     });
     if (!buffer) throw new Error("Empty render");
+    if (delivery) {
+      const { saveStatsExport } = await import("./save");
+      const saved = await saveStatsExport(parsed.data, delivery, buffer, request.signal);
+      let message = "Saved to Library.";
+      if (saved.qualityStatus !== "passed") message += " Open the project for quality review before publishing.";
+      else if (delivery.mode !== "library" && !request.signal.aborted) {
+        try {
+          const { publishExportBatch } = await import("../../videos/[id]/publishing-actions");
+          const result = await publishExportBatch(saved.videoId, [saved.clipId], delivery.targets, delivery.mode, delivery.consent, delivery.aiGenerated);
+          message += " " + [result.message, ...result.failures].join(" ");
+        } catch {
+          message += " Check the project queue before retrying delivery.";
+        }
+      }
+      const { revalidatePath } = await import("next/cache");
+      revalidatePath("/library");
+      return Response.json({ ...saved, message });
+    }
     return new Response(new Uint8Array(buffer), { headers: {
       "Content-Type": "video/mp4", "Content-Disposition": 'attachment; filename="stats-short.mp4"',
       "Cache-Control": "no-store",

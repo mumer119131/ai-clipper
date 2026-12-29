@@ -16,6 +16,7 @@ const projectStatuses = {
 export const projectStatusOptions = Object.entries(projectStatuses).map(([value, { label }]) => ({ value, label }));
 
 export type ProjectSummary = {
+  sourceType?: string;
   id: string;
   title: string;
   channel: string | null;
@@ -56,7 +57,7 @@ export function ProjectList({ projects, actions, selection }: {
             </div>
           </Link>
           <div className="flex min-h-16 items-center justify-between gap-2 border-t border-border/60 px-5 py-2">
-            <div className="flex min-w-0 items-center gap-2">{selection && <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg hover:bg-muted"><input type="checkbox" className="size-4" aria-label={`Select ${project.title}`} checked={selection.selected.includes(project.id)} onChange={() => selection.toggle(project.id)} /></label>}<ProjectStatus status={project.status} /></div>
+            <div className="flex min-w-0 items-center gap-2">{selection && project.sourceType !== "stats" && <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg hover:bg-muted"><input type="checkbox" className="size-4" aria-label={`Select ${project.title}`} checked={selection.selected.includes(project.id)} onChange={() => selection.toggle(project.id)} /></label>}<ProjectStatus status={project.status} /></div>
             {actions ? actions(project) : <Link href={`/videos/${project.id}`} className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-ring">Open project <ArrowUpRight className="size-3.5" aria-hidden /></Link>}
           </div>
         </li>

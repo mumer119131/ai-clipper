@@ -56,6 +56,7 @@ export async function buildVideoPayload(videoId: string) {
 
   return {
     video: {
+      sourceType: video.sourceType,
       status: video.status,
       renderStyle: pickRenderStyle(settings),
       autopilot: Boolean(video.autopilot),

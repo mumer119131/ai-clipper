@@ -1,0 +1,40 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { db } from "@/lib/db";
+import { renderedFilePath } from "@/lib/pipeline/render";
+import { inspectExport } from "@/lib/pipeline/quality-check";
+import { exportQualityStatus } from "@/lib/quality";
+import { statsFps, statsFrames, type Stats } from "@/lib/stats";
+import type { StatsDelivery } from "@/lib/stats-delivery";
+
+export async function saveStatsExport(data: Stats, delivery: StatsDelivery, buffer: Buffer, signal: AbortSignal) {
+  const videoId = "stats-" + delivery.requestId;
+  const clipId = randomUUID();
+  const file = renderedFilePath(videoId, clipId);
+  const directory = path.dirname(file);
+  const duration = statsFrames(data) / statsFps;
+  await mkdir(path.dirname(directory), { recursive: true });
+  // An exclusive render directory prevents resubmissions from replacing queued media.
+  await mkdir(directory);
+  try {
+    await writeFile(file, buffer, { signal });
+    const report = await inspectExport({ file, clip: { start: 0, end: duration }, segments: [], snapshot: null, stats: true });
+    if (report.technicalFailure) throw new Error(report.technicalFailure);
+    const qualityStatus = exportQualityStatus(report, false);
+    signal.throwIfAborted();
+    await db.video.create({ data: {
+      id: videoId, creatorChannelId: delivery.channelId, sourceType: "stats", ytId: videoId, url: "/stats",
+      title: data.title, channel: "Stats Short", duration: Math.ceil(duration), status: "ready",
+      clips: { create: {
+        id: clipId, title: data.title, ytTitle: data.title, ytDescription: data.title, start: 0, end: duration,
+        status: "done", filePath: file, renderVersion: randomUUID(), qualityStatus,
+        qualityReport: JSON.stringify(report), qualityReviewedAt: new Date(),
+      } },
+    } });
+    return { videoId, clipId, qualityStatus };
+  } catch (error) {
+    await rm(directory, { recursive: true, force: true });
+    throw error;
+  }
+}

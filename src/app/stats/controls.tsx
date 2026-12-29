@@ -36,6 +36,26 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
       </div>
     </details>
     <details>
+      <summary className="cursor-pointer py-4 font-semibold">Facts and reading time</summary>
+      <div className="grid gap-4 pb-5">
+        <div className="flex justify-between"><label htmlFor="facts">Show facts after each selected reveal</label>
+          <Switch id="facts" checked={data.showFacts} onCheckedChange={showFacts => patch({ showFacts })} /></div>
+        {data.showFacts && <>
+          <div className="flex justify-between"><label htmlFor="autoFacts">Fill empty facts with comparisons from the data</label>
+            <Switch id="autoFacts" checked={data.autoFacts} onCheckedChange={autoFacts => patch({ autoFacts })} /></div>
+          <label>Frequency
+            <select className={selectStyle} value={data.factFrequency} onChange={e => patch({ factFrequency: e.target.value as Stats["factFrequency"] })}>
+              <option value="every">Every entry with a fact</option><option value="third">Every third entry</option>
+              <option value="fifth">Every fifth entry</option><option value="random">Random · one per group of four</option>
+            </select>
+          </label>
+          {data.factFrequency === "random" && <button type="button" className="justify-self-start text-primary" onClick={() => patch({ factSeed: Math.floor(Math.random() * 2147483647) })}>Shuffle placement</button>}
+          <Range label="Minimum reading time" value={data.factSeconds} min={0} max={10} step={1} unit={data.factSeconds ? "s" : " · Auto"} change={factSeconds => patch({ factSeconds })} />
+          <p className="text-xs text-muted-foreground">Add facts below each entry. Auto adjusts the hold to the length of the text.</p>
+        </>}
+      </div>
+    </details>
+    <details>
       <summary className="cursor-pointer py-4 font-semibold">Animation speed</summary>
       <div className="grid gap-5 pb-5">
         <Range label={data.dynamicPacing ? "Base time per entry" : "Time per entry"} value={data.secondsPerItem} min={1} max={5} step={0.1} unit="s" change={secondsPerItem => patch({ secondsPerItem })} />

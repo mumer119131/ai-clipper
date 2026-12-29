@@ -99,7 +99,8 @@ export function StatsFrame({ data, frame, picture }: {
   const current = Math.max(0, timeline.findLastIndex(entry => frame >= entry.start));
   const entry = timeline[current];
   const elapsed = Math.max(0, frame - entry.start);
-  const duration = entry.next - entry.start - (entry.suspense ? statsFps : 0);
+  const duration = entry.duration;
+  const factOpacity = entry.fact ? ease((frame - entry.end) / 6) * ease((entry.next - frame) / 6) : 0;
   const time = current + Math.min(1, elapsed / duration);
   const previousValue = items[Math.max(0, current - 1)].value;
   const growthProgress = ease(elapsed / (entry.end - entry.start));
@@ -178,7 +179,14 @@ export function StatsFrame({ data, frame, picture }: {
         <span style={{ color: "#1745ce", fontWeight: 800, fontSize: "4.5cqw" }}>{comparisonLabel(items[current].value, previousValue)}</span>
         {" "}vs {items[current - 1].name}
       </div>}
-      <div style={{ position: "absolute", top: 9 + centered * (800 / 9 - 9) + "cqw", left: "7cqw", width: "86cqw",
+      {factOpacity > 0 && <div style={{ position: "absolute", top: "8cqw", left: "7cqw", width: "86cqw",
+        opacity: factOpacity, transform: `translateY(${(1 - factOpacity) * 3}cqw)`, overflowWrap: "anywhere" }}>
+        <div style={{ fontSize: "3.1cqw", fontWeight: 750, color: "#1745ce", textTransform: "uppercase", letterSpacing: ".13cqw" }}>
+          {entry.item.name} · Did you know?
+        </div>
+        <div style={{ fontSize: entry.fact.length > 65 ? "4.2cqw" : "5.1cqw", fontWeight: 700, lineHeight: 1.12, marginTop: "2cqw" }}>{entry.fact}</div>
+      </div>}
+      <div style={{ position: "absolute", opacity: 1 - factOpacity, top: 9 + centered * (800 / 9 - 9) + "cqw", left: "7cqw", width: "86cqw",
         transform: `translateY(${-50 * centered}%) scale(${1 + 0.08 * centered})` }}>
         <div style={{ ...alignment, display: "flex", alignItems: "center", gap: "2cqw", color: "#1745ce", fontWeight: 750, fontSize: "3cqw", letterSpacing: ".3cqw", textTransform: "uppercase" }}>
           <span style={{ background: "currentColor", width: "5cqw", height: ".8cqw" }} />{data.unit}

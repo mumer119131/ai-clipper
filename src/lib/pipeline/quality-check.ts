@@ -26,6 +26,7 @@ export function speechBoundaryIssues(segments: Segment[], start: number, end: nu
 }
 
 export async function inspectExport(opts: {
+  stats?: boolean;
   file: string; clip: { start: number; end: number }; segments: Segment[]; snapshot: RenderSnapshot | null;
 }): Promise<QualityReport> {
   const { file, clip, segments, snapshot } = opts;
@@ -51,14 +52,14 @@ export async function inspectExport(opts: {
     ], { timeout: 90_000, maxBuffer: 2 * 1024 * 1024, windowsHide: true });
     report.checks.push("The full export decodes");
     const peak = /max_volume:\s*(-?[\d.]+) dB/.exec(stderr);
-    if (peak && Number(peak[1]) < -60) {
+    if (!opts.stats && peak && Number(peak[1]) < -60) {
       report.issues.push({ code: "silent-audio", message: "The audio is nearly silent throughout this export. Check that speech is audible." });
     }
     const intro = snapshot?.introDuration ?? 0;
     const freezeEnds = [...stderr.matchAll(/freeze_end:\s*([\d.]+)/g)].map((match) => Number(match[1]));
     const freezes = [...stderr.matchAll(/freeze_start:\s*([\d.]+)/g)].map((match) => Number(match[1]));
     const total = snapshot?.duration ?? clip.end - clip.start;
-    if (freezes.some((start, index) => (freezeEnds[index] ?? total) - Math.max(start, intro + 0.1) >= 3)) {
+    if (!opts.stats && freezes.some((start, index) => (freezeEnds[index] ?? total) - Math.max(start, intro + 0.1) >= 3)) {
       report.issues.push({ code: "frozen-picture", message: "Picture stays still for at least three seconds after the opening. Check for an unintended freeze." });
     }
     if ([...stderr.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)]
@@ -69,6 +70,8 @@ export async function inspectExport(opts: {
     report.technicalFailure = "The export could not pass full media validation. Re-render this clip before publishing.";
     return report;
   }
+  // Stats intentionally hold still frames and may be silent. There is no source speech.
+  if (opts.stats) return report;
   report.issues.push(...speechBoundaryIssues(segments, clip.start, clip.end, "Clip"));
   if (snapshot?.coldOpen) {
     report.issues.push(...speechBoundaryIssues(segments, clip.start + snapshot.coldOpen.start,

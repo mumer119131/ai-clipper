@@ -283,6 +283,7 @@ export function PipelineView({
     };
   }, [tiktokPending, refresh]);
 
+  const stats = data.video.sourceType === "stats";
   const job = data.job;
   const currentStage = ["finalize", "download", "render"].includes(job?.stage ?? "")
     ? "export"
@@ -327,7 +328,7 @@ export function PipelineView({
 
   return (
     <>
-      <section aria-labelledby="pipeline-heading" className="mt-7 rounded-2xl border border-border bg-card p-4 sm:p-6">
+      {!stats && <section aria-labelledby="pipeline-heading" className="mt-7 rounded-2xl border border-border bg-card p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -411,7 +412,7 @@ export function PipelineView({
             </ul>
           </details>
         )}
-      </section>
+      </section>}
 
       {data.job?.stage === "manual" &&
         data.job?.status === "awaiting" &&
@@ -447,9 +448,9 @@ export function PipelineView({
           onValueChange={(value) => setMediaTab(value as "downloads" | "exports")}
         >
           <Tabs.List className="section-tabs" aria-label="Clip files">
-            <Tabs.Tab value="downloads" className="section-tab data-active:bg-secondary data-active:text-foreground">
+            {!stats && <Tabs.Tab value="downloads" className="section-tab data-active:bg-secondary data-active:text-foreground">
               Downloads
-            </Tabs.Tab>
+            </Tabs.Tab>}
             <Tabs.Tab value="exports" className="section-tab data-active:bg-secondary data-active:text-foreground">
               Exports {doneClips.length > 0 && <span className="ml-1 tabular-nums">{doneClips.length}</span>}
             </Tabs.Tab>
@@ -554,7 +555,7 @@ export function PipelineView({
                           <DownloadIcon className="size-4" aria-hidden />
                           Download
                         </a>
-                        {clip.status === "done" && (
+                        {!stats && clip.status === "done" && (
                           <>
                             <button
                               type="button"
