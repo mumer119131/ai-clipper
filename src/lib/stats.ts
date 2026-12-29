@@ -35,6 +35,7 @@ export const statsSchema = z.object({
   backgroundVolume: z.number().min(0).max(1).default(0.25),
   growthFraction: z.number().min(0.4).max(0.95).default(0.77),
   winnerHold: z.number().min(1.5).max(6).default(1.5),
+  channelLogo: z.string().max(180000).regex(/^data:image\/(?:webp|png);base64,[a-zA-Z0-9+/]+=*$/).optional(),
   channelName: z.string().max(32).default(""),
   subscribeAnimation: z.enum(SUBSCRIBE_ANIMATIONS).default("none"),
   subscribeDuration: z.number().min(2).max(6).default(3),
@@ -47,7 +48,7 @@ const raceEntry = entry.pick({ name: true, image: true }).extend({
 });
 const raceBase = statsSchema.pick({
   title: true, unit: true, soundEffects: true, podiumSounds: true, effectsVolume: true,
-  background: true, backgroundVolume: true, channelName: true, subscribeAnimation: true, subscribeDuration: true,
+  background: true, backgroundVolume: true, channelName: true, channelLogo: true, subscribeAnimation: true, subscribeDuration: true,
 }).extend({
   eventCallouts: z.boolean().default(true),
   dynamicPacing: z.boolean().default(false),
@@ -67,6 +68,15 @@ const raceBase = statsSchema.pick({
   years: z.array(z.number().int().min(0).max(9999)).min(2).max(250),
   items: z.array(raceEntry).min(2).max(40),
 });
+// A preset only owns presentation. The open dataset and publishing choices stay local.
+const content = { title: true, unit: true, source: true, items: true } as const;
+const towerPreset = statsSchema.omit(content);
+const racePreset = raceBase.omit({ ...content, years: true });
+export function statsPresetSchema(race: boolean) {
+  return race ? racePreset : towerPreset;
+}
+export type StatsStyle = z.infer<typeof towerPreset> | z.infer<typeof racePreset>;
+
 export type Race = z.infer<typeof raceBase>;
 export type StudioData = Stats | Race;
 function validateRace(data: Race, ctx: z.RefinementCtx) {

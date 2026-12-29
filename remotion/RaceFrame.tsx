@@ -143,7 +143,7 @@ export function RaceFrame({ data, frame, picture }: {
         </div>;
       })}
     </div>
-    {data.source && <div style={{ position: "absolute", bottom: data.channelName ? "18cqw" : "10cqw", left: "5%", width: "90%",
+    {data.source && <div style={{ position: "absolute", bottom: data.channelName || data.channelLogo ? "18cqw" : "10cqw", left: "5%", width: "90%",
       textAlign: "center", fontSize: "2.7cqw", fontWeight: 550, color: palette.muted }}>{data.source}</div>}
   </div>;
 }

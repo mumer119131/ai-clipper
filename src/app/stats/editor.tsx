@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { Delivery } from "./delivery";
 import type { StatsChannel, StatsDelivery } from "@/lib/stats-delivery";
+import { StatsPresets, type Preset } from "./presets";
 import { StatsControls } from "./controls";
 import "./stats.css";
 import { backgroundGain, statsTimeline, outroStart, sampleStats, statsFps, statsFrames, statsSounds, statsSchema, raceSchema, type StudioData } from "@/lib/stats";
@@ -48,7 +49,7 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
   const cues = useMemo(() => statsSounds(data), [data]);
   const position = useRef(still);
   const narrationInput = useMemo(() => "years" in data && data.narration
-    ? JSON.stringify({ ...data, items: data.items.map(item => ({ ...item, image: undefined })) }) : "", [data]);
+    ? JSON.stringify({ ...data, channelLogo: undefined, items: data.items.map(item => ({ ...item, image: undefined })) }) : "", [data]);
   type Line = { src: string; frame: number; duration: number; rate: number; text: string };
   const [voice, setVoice] = useState<{ key: string; lines: Line[]; error?: string } | null>(null);
   const waiting = !!narrationInput && voice?.key !== narrationInput;
@@ -173,7 +174,7 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
   </div>;
 }
 
-export default function StatsEditor({ channel, race }: { channel: StatsChannel; race: boolean }) {
+export default function StatsEditor({ channel, race, presets }: { presets: Preset[]; channel: StatsChannel; race: boolean }) {
   const example = useMemo(() => JSON.stringify(race ? population : sampleStats, null, 2), [race]);
   const [saved, setSaved] = useState<{ videoId: string; message: string } | null>(null);
   const [audio, setAudio] = useState<File | null>(null);
@@ -190,6 +191,7 @@ export default function StatsEditor({ channel, race }: { channel: StatsChannel; 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => () => { if (download) URL.revokeObjectURL(download); }, [download]);
 
+  const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   function update(next: StudioData) {
     setDraft(next);
@@ -281,7 +283,7 @@ export default function StatsEditor({ channel, race }: { channel: StatsChannel; 
             <p>{saved.message}</p>
             <Link href={"/videos/" + saved.videoId} className="mt-2 inline-block font-medium text-primary underline">Open export and publishing queue</Link>
           </div> : <Delivery data={data} key={text + (audio?.name ?? "")} channel={channel} seconds={data ? statsFrames(data) / statsFps : 0}
-            disabled={!data || loading || rendering || (data.background === "custom" && !audio)} onRender={render} />}
+            disabled={!data || loading || busy || rendering || (data.background === "custom" && !audio)} onRender={render} />}
         </div>
   );
 
@@ -292,11 +294,11 @@ export default function StatsEditor({ channel, race }: { channel: StatsChannel; 
         {race && <a className="mr-2 py-3 text-sm font-medium text-primary lg:hidden" href="#stats-preview">Preview ↓</a>}
         {rendering && <Button variant="outline" onClick={() => request.current?.abort()}>Cancel</Button>}
         {download ? <a className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground" href={download} download={race ? "stats-over-time.mp4" : "stats-short.mp4"}><Download size={16} /> Download MP4</a> :
-          <Button onClick={() => render()} disabled={!data || loading || rendering || (data.background === "custom" && !audio)}>{rendering ? <><Loader2 className="animate-spin" /> Rendering…</> : <><Film /> Render MP4 only</>}</Button>}
+          <Button onClick={() => render()} disabled={!data || loading || busy || rendering || (data.background === "custom" && !audio)}>{rendering ? <><Loader2 className="animate-spin" /> Rendering…</> : <><Film /> Render MP4 only</>}</Button>}
       </div>
     </div>
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(300px,1fr)] xl:gap-14">
-      <fieldset disabled={rendering} className="min-w-0">
+      <fieldset disabled={rendering || busy} className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
           <div className="flex gap-1 rounded-lg bg-muted/60 p-1">
             {["Table", "JSON"].map((label, i) => <button key={label} aria-pressed={jsonMode === Boolean(i)}
@@ -308,11 +310,17 @@ export default function StatsEditor({ channel, race }: { channel: StatsChannel; 
               const file = event.target.files?.[0];
               if (!file) return;
               event.target.value = "";
-              if (file.size > (race ? 500000 : 100000)) { setError(race ? "Choose a JSON file under 500 KB." : "Choose a JSON file under 100 KB."); return; }
+              if (file.size > (race ? 680000 : 280000)) { setError(race ? "Choose a JSON file under 680 KB." : "Choose a JSON file under 280 KB."); return; }
               try { edit(await file.text(), files); setJsonMode(true); } catch { setError("Couldn’t read this file."); }
             }} />
           </label>
         </div>
+        <StatsPresets initial={presets} channelId={channel.id} data={draft} busy={busy} setBusy={setBusy}
+          unavailable={loading || !data} apply={style => {
+            setAudio(null);
+            const next = { ...draft, ...style, channelLogo: style.channelLogo };
+            update(next as StudioData);
+          }} />
         {!race && deliveryPanel}
         {jsonMode ? <>
           <textarea aria-label="Ranking JSON" spellCheck={false} value={text} onChange={event => edit(event.target.value, files)}
@@ -328,7 +336,7 @@ export default function StatsEditor({ channel, race }: { channel: StatsChannel; 
             <input className="mt-1 block text-sm text-foreground" maxLength={150} value={draft.source}
               onChange={e => update({ ...draft, source: e.target.value })} />
           </label>}
-          <StatsControls data={draft} update={update} audio={audio} chooseAudio={file => {
+          <StatsControls setBusy={setBusy} data={draft} update={update} audio={audio} chooseAudio={file => {
             setSaved(null);
             setDownload("");
             if (file && (file.size > 25_000_000 || !/\.(mp3|wav|m4a)$/i.test(file.name))) {

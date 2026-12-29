@@ -15,8 +15,21 @@ model CreatorChannel {
   streamerName String?
   contentContext String?
   videos       Video[]
+  statsPresets StatsPreset[]
   reuploadRoutes ReuploadRoute[]
   reuploads ReuploadJob[]
+}
+
+model StatsPreset {
+  id               String @id @default(cuid())
+  creatorChannelId String
+  creatorChannel   CreatorChannel @relation(fields: [creatorChannelId], references: [id], onDelete: Cascade)
+  studio           String
+  name             String
+  nameKey          String
+  settings         String
+
+  @@unique([creatorChannelId, studio, nameKey])
 }
 
 model Video {

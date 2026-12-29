@@ -1,3 +1,4 @@
+import { ChannelLogo } from "./channel-logo";
 import { RaceControls } from "../stats-over-time/controls";
 import { Switch } from "@/components/ui/switch";
 import { SUBSCRIBE_STYLES } from "@/lib/subscribe-animation";
@@ -13,7 +14,8 @@ function Range({ label, value, min, max, step, unit, change }: {
 }
 
 const selectStyle = "mt-2 block h-11 w-full rounded-lg border border-border bg-card px-3";
-export function StatsControls({ data, update, audio, chooseAudio }: {
+export function StatsControls({ data, update, audio, chooseAudio, setBusy }: {
+  setBusy: (busy: boolean) => void;
   data: StudioData; update: (next: StudioData) => void; audio: File | null; chooseAudio: (file: File | null) => void;
 }) {
   const patch = (changes: Partial<StudioData>) => update({ ...data, ...changes } as StudioData);
@@ -131,6 +133,7 @@ export function StatsControls({ data, update, audio, chooseAudio }: {
     <details>
       <summary className="cursor-pointer py-4 font-semibold">Channel and ending</summary>
       <div className="grid gap-5 pb-5">
+        <ChannelLogo logo={data.channelLogo} change={channelLogo => patch({ channelLogo })} setBusy={setBusy} />
         <label>Channel name at the bottom
           <input className="mt-2 block border border-border bg-card" placeholder="@yourchannel" maxLength={32} value={data.channelName} onChange={e => patch({ channelName: e.target.value })} />
         </label>
