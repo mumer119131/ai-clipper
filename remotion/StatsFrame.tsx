@@ -130,13 +130,16 @@ export function StatsFrame({ data, frame, picture }: {
   // One world scale for the entire climb. Limit the distance on extreme
   // datasets without distorting the ratios between towers.
   const maximum = items[last].value;
-  const worldHeight = Math.min(900, Math.max(200, 110 * (maximum / items[0].value)));
+  const worldHeight = Math.min(1600, Math.max(200, 110 * (maximum / items[0].value)));
   const firstFloor = Math.min(52, worldHeight * (items[0].value / maximum) * 0.35);
   const from = current ? worldHeight * (previousValue / maximum) + 7 : firstFloor;
   const to = worldHeight * (entry.item.value / maximum) + 7;
   const elevation = from + (to - from) * ease(current ? (move - 0.14) / 0.86 : move);
-  const floor = (climb ? elevation : 51) * close + wide * 39;
-  const verticalScale = (climb ? worldHeight : scale) * close + 55 * wide;
+  // Reserve only the footer and the scaled winner label in the wide shot.
+  const overviewFloor = climb ? (data.channelName ? 64 : 76) : 39;
+  const overviewHeight = climb ? overviewFloor + (longLabels ? 43 : 50) - fit * 48 : 55;
+  const floor = (climb ? elevation : 51) * close + wide * overviewFloor;
+  const verticalScale = (climb ? worldHeight : scale) * close + overviewHeight * wide;
   const remainingRise = to - elevation;
   const readout = climb ? ease((remainingRise - 8) / 12) * ease(move / 0.3) : 0;
   const start = outroStart(data);
@@ -181,7 +184,7 @@ export function StatsFrame({ data, frame, picture }: {
                 <div style={{ position: "absolute", inset: 0, background: face, transformOrigin: climb ? "bottom center" : undefined, transform: climb ? front : "translateZ(13cqw)", overflow: "hidden" }}>
                   {climb && <div style={{ position: "absolute", inset: 0, opacity: close,
                     background: "repeating-linear-gradient(to top, #ffffff24 0 .16cqw, transparent .16cqw 8cqw)" }} />}
-                  <div style={{ position: "relative", fontFamily: condensed, fontWeight: 800, color: medal?.ink ?? "#fff", fontSize: "10cqw", textAlign: "center", paddingTop: "3cqw", opacity: height >= 16 ? focus : 0 }}>#{rank}</div>
+                  <div style={{ position: "relative", fontFamily: condensed, fontWeight: 800, color: medal?.ink ?? "#fff", fontSize: "10cqw", textAlign: "center", paddingTop: "3cqw", opacity: height >= 16 ? focus * (1 - readout) : 0 }}>#{rank}</div>
                 </div>
                 <div style={{ position: "absolute", inset: 0, background: medal?.side ?? (active ? "#1236a6" : "#1a273f"), transformOrigin: climb ? "bottom center" : undefined, transform: climb ? side : "rotateY(90deg) translateZ(13cqw)" }} />
                 <div style={{ position: "absolute", width: "100%", height: "26cqw", top: (climb ? height * (1 - cp) - 13 : -13) + "cqw", background: medal?.top ?? (active ? "#719aff" : "#91a1bb"), transform: climb ? topFace : "rotateX(90deg)" }} />
@@ -201,16 +204,19 @@ export function StatsFrame({ data, frame, picture }: {
         </div>
       </div>}
       {climb && <div style={{ position: "absolute", inset: 0, opacity: close,
-        background: "linear-gradient(#faf9f5 22%, transparent 32%, transparent 77%, #e9ecee 82%, #e4e8ec)" }} />}
+        background: "linear-gradient(#faf9f5 22%, transparent 32%)" }} />}
+      {climb && (data.channelName || data.liveComparisons) && <div style={{ position: "absolute", inset: 0,
+        opacity: close * (data.channelName ? 1 : ease(camera)), background: "linear-gradient(transparent 76%, #0a142b99 92%, #0a142bb3)" }} />}
       {readout > 0 && <div style={{ position: "absolute", top: "28%", width: "100%", textAlign: "center", opacity: readout }}>
         <span style={{ display: "inline-block", padding: "1.4cqw 3cqw", borderRadius: "1cqw", background: "#142137", color: "white",
           fontFamily: condensed, fontWeight: 800, fontSize: "7cqw", fontVariantNumeric: "tabular-nums" }}>
           {number.format(entry.item.value * growthProgress)}
         </span>
       </div>}
-      {showGain && close > 0 && <div style={{ position: "absolute", top: "82%", left: "5%", width: "90%", textAlign: "center",
+      {showGain && close > 0 && <div style={{ position: "absolute", top: climb ? (data.channelName ? "84%" : "90%") : "82%", left: "5%", width: "90%", textAlign: "center",
+        color: climb ? "#fff" : undefined, textShadow: climb ? "0 .3cqw 1cqw #06122e" : undefined,
         fontSize: "3.7cqw", fontWeight: 650, opacity: gainOpacity * close, transform: `translateY(${2 * (1 - gainOpacity)}cqw)` }}>
-        <span style={{ color: "#1745ce", fontWeight: 800, fontSize: "4.5cqw" }}>{comparisonLabel(items[current].value, previousValue)}</span>
+        <span style={{ color: climb ? "#ffe292" : "#1745ce", fontWeight: 800, fontSize: "4.5cqw" }}>{comparisonLabel(items[current].value, previousValue)}</span>
         {" "}vs {items[current - 1].name}
       </div>}
       {factOpacity > 0 && <div style={{ position: "absolute", top: "8cqw", left: "7cqw", width: "86cqw",
@@ -230,9 +236,9 @@ export function StatsFrame({ data, frame, picture }: {
         </div>
       </div>
     </div>}
-    {data.channelName && <div style={{ position: "absolute", opacity: reveal, bottom: 12 + 78 * lift + "cqw", left: "6%", width: "88%",
+    {data.channelName && <div style={{ position: "absolute", opacity: reveal, bottom: 12 + 78 * lift - (climb ? 3 * close : 0) + "cqw", left: "6%", width: "88%",
       textAlign: "center", overflowWrap: "anywhere", letterSpacing: "-0.04em", lineHeight: 1.12,
-      fontWeight: 700, fontSize: 3.6 + 3.2 * lift + "cqw", color: "#142137" }}>{data.channelName}</div>}
+      fontWeight: 700, fontSize: 3.6 + 3.2 * lift + "cqw", textShadow: climb ? `0 .25cqw .8cqw rgb(6 18 46 / ${close})` : undefined, color: climb ? `color-mix(in srgb, white ${close * 100}%, #142137)` : "#142137" }}>{data.channelName}</div>}
     {data.subscribeAnimation !== "none" && frame >= start && (
       <div style={{ position: "absolute", top: data.channelName ? "94cqw" : "79cqw", left: "6cqw", width: "88cqw", height: "19cqw",
         borderRadius: "4cqw", background: data.subscribeAnimation === "buttons" ? "transparent" : "#101816", opacity: motion.opacity,
