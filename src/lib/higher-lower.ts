@@ -31,12 +31,25 @@ export function quizCommentary(data: Quiz) {
   if (!data.narration) return [];
   const { questions, final, end } = quizPlan(data);
   const lines = [];
-  if (data.quizIntro) lines.push({ frame: 1, text: "Higher or lower? Keep score!" });
+  const title = data.title
+    .replace(/[·|:]+/g, ", ")
+    .replace(/\s+,/g, ",")
+    .replace(/\s+/g, " ")
+    .replace(/[.,!? ]+$/, "");
+  const population = /\bpopulation\b/i.test(data.title + " " + data.unit);
+  const metric = population ? "Population" : data.unit;
+  const shortQuestion = metric + ". Higher or lower?";
+  if (data.quizIntro) {
+    lines.push({ frame: 1, text: title + ". Higher or lower?", fallback: shortQuestion, until: questions[0].start });
+  }
   for (const { challenger, start, reveal, answer } of questions) {
+    const name = challenger.name;
+    const article = /^(United States|United Kingdom|Philippines|Netherlands)$/i.test(name) ? "the " : "";
+    const subject = /s$/i.test(name) ? "the population of " + article + name : article + name + "'s population";
     lines.push({
       frame: start + 1,
-      text: challenger.name + ". Higher or lower?",
-      fallback: "Higher or lower?",
+      text: population ? "Is " + subject + " higher or lower?" : challenger.name + ". " + shortQuestion,
+      fallback: shortQuestion,
       until: reveal,
     });
     if (data.spokenAnswers)

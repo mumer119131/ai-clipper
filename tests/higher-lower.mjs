@@ -27,6 +27,12 @@ assert.equal(quizPlan({ ...data, items: reversed }).questions[0].reference.name,
 assert.equal(quizPlan({ ...data, items: reversed, increasingDifficulty: false }).questions[0].reference.name, "India");
 const lines = quizCommentary(data);
 assert.equal(lines.length, 14);
+assert.equal(lines[0].text, "Population quiz, 2023. Higher or lower?");
+assert.equal(lines[1].text, "Is Italy's population higher or lower?");
+assert.match(quizCommentary({ ...data, quizIntro: false })[0].text, /population/);
+const views = quizCommentary({ ...data, title: "Video views", unit: "Views" });
+assert.match(views[0].text, /Video views/);
+assert.match(views[1].fallback, /Views/);
 for (const q of plan.questions) {
   assert.equal(
     lines.find((l) => l.frame === q.reveal).text,
