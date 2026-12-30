@@ -1,3 +1,4 @@
+import { QuizFrame } from "./QuizFrame";
 import { BattleFrame } from "./BattleFrame";
 import React from "react";
 import { RaceFrame, racePalette } from "./RaceFrame";
@@ -84,13 +85,13 @@ function GoldBurst({ age }: { age: number }) {
 type FrameProps = { frame: number; picture: (src: string) => React.ReactNode };
 
 export function StatsFrame({ data, frame, picture }: FrameProps & { data: StudioData }) {
-  if (!("years" in data) && !("rounds" in data)) return <TowerFrame data={data} frame={frame} picture={picture} />;
+  if ("cameraStyle" in data) return <TowerFrame data={data} frame={frame} picture={picture} />;
   const start = outroStart(data);
   const opacity = data.subscribeAnimation === "none" ? 1 : ease((start - frame) / rankingFadeFrames);
   return <div style={{ containerType: "inline-size", width: "100%", height: "100%", position: "relative", overflow: "hidden",
     background: "linear-gradient(#faf9f5 42%, #e4e8ec)", fontFamily: '"Clip Inter", sans-serif', color: "#142137", lineHeight: 1 }}>
-    {opacity > 0 && <div style={{ opacity }}>{"rounds" in data ? <BattleFrame data={data} frame={frame} picture={picture} /> : <RaceFrame data={data} frame={frame} picture={picture} />}</div>}
-    <Ending picture={picture} data={"rounds" in data && !data.branding ? { ...data, channelName: "", channelLogo: undefined } : data} frame={frame} />
+    {opacity > 0 && <div style={{ opacity }}>{"quiz" in data ? <QuizFrame data={data} frame={frame} picture={picture} /> : "rounds" in data ? <BattleFrame data={data} frame={frame} picture={picture} /> : <RaceFrame data={data} frame={frame} picture={picture} />}</div>}
+    <Ending picture={picture} data={"branding" in data && !data.branding ? { ...data, channelName: "", channelLogo: undefined } : data} frame={frame} />
   </div>;
 }
 

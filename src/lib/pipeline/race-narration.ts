@@ -1,16 +1,17 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { quizCommentary } from "../higher-lower";
 import { battleCommentary } from "../battle";
 import { raceCommentary } from "../race-plan";
-import { outroStart, type Battle, type Race } from "../stats";
+import { outroStart, type Quiz, type Battle, type Race } from "../stats";
 import { synthesizeNarration } from "./narration";
 
 type VoiceLine = { audio: Buffer; frames: number };
 const cache = new Map<string, VoiceLine>();
 let queue = Promise.resolve();
 
-async function lineAudio(data: Race | Battle, text: string, signal: AbortSignal) {
+async function lineAudio(data: Race | Battle | Quiz, text: string, signal: AbortSignal) {
   const key = data.narrationVoice + "|" + text;
   const work = queue.then(async () => {
     signal.throwIfAborted();
@@ -32,16 +33,21 @@ async function lineAudio(data: Race | Battle, text: string, signal: AbortSignal)
   return work;
 }
 
-export async function raceNarration(data: Race | Battle, signal: AbortSignal) {
-  const lines = "rounds" in data ? battleCommentary(data) : raceCommentary(data);
+export async function raceNarration(data: Race | Battle | Quiz, signal: AbortSignal) {
+  const lines: {frame: number; text: string; fallback?: string; until?: number}[] = "quiz" in data ? quizCommentary(data) : "rounds" in data ? battleCommentary(data) : raceCommentary(data);
   const output = [];
   for (const [i, line] of lines.entries()) {
-    const spoken = await lineAudio(data, line.text, signal);
+    let text = line.text;
+    let spoken = await lineAudio(data, text, signal);
     // Fit short overruns without cutting the last word or talking over the next cue.
-    const available = (lines[i + 1]?.frame ?? outroStart(data)) - line.frame - 4;
+    const available = (line.until ?? lines[i + 1]?.frame ?? outroStart(data)) - line.frame - 4;
+    if (line.fallback && spoken.frames > available * 1.35) {
+      text = line.fallback;
+      spoken = await lineAudio(data, text, signal);
+    }
     const rate = Math.max(1, spoken.frames / available);
     if (rate > 1.35) continue;
-    output.push({ ...line, audio: spoken.audio, duration: Math.ceil(spoken.frames / rate), rate });
+    output.push({ frame: line.frame, text, audio: spoken.audio, duration: Math.ceil(spoken.frames / rate), rate });
   }
   if (lines.length && !output.length) throw Error("Narration needs a longer timeline or shorter entry names.");
   return output;

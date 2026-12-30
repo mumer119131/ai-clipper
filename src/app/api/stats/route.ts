@@ -6,7 +6,7 @@ import { makeCancelSignal, renderMedia, selectComposition } from "@remotion/rend
 import { getServeUrl } from "@/lib/pipeline/render";
 import { autoRenderConcurrency } from "@/lib/generation-settings";
 import { deliverySchema, type StatsDelivery } from "@/lib/stats-delivery";
-import { renderBattleSchema, renderRaceSchema, renderStatsSchema, statsFrames, statsFps } from "@/lib/stats";
+import { renderQuizSchema, renderBattleSchema, renderRaceSchema, renderStatsSchema, statsFrames, statsFps } from "@/lib/stats";
 
 let busy = false;
 
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   if (typeof raw !== "string" || raw.length > 3_100_000) return new Response("Invalid ranking.", { status: 400 });
   let input: unknown;
   try { input = JSON.parse(raw); } catch { return new Response("Invalid JSON.", { status: 400 }); }
-  const schema = input && typeof input === "object" ? ("rounds" in input ? renderBattleSchema : "years" in input ? renderRaceSchema : renderStatsSchema) : renderStatsSchema;
+  const schema = input && typeof input === "object" ? ("quiz" in input ? renderQuizSchema : "rounds" in input ? renderBattleSchema : "years" in input ? renderRaceSchema : renderStatsSchema) : renderStatsSchema;
   const parsed = schema.safeParse(input);
   if (!parsed.success) return new Response("Check the ranking and pictures.", { status: 400 });
   let delivery: StatsDelivery | undefined;

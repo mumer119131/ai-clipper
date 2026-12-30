@@ -1,0 +1,69 @@
+{
+  "quiz": "higher-lower",
+  "title": "Population quiz · 2023",
+  "unit": "People",
+  "source": "World Bank · SP.POP.TOTL",
+  "items": [
+    {
+      "name": "Brazil",
+      "value": 211140729,
+      "image": "/stats/flags/br.png"
+    },
+    {
+      "name": "Italy",
+      "value": 58984216,
+      "image": "/stats/flags/it.png"
+    },
+    {
+      "name": "Germany",
+      "value": 83287273,
+      "image": "/stats/flags/de.png"
+    },
+    {
+      "name": "Indonesia",
+      "value": 281190067,
+      "image": "/stats/flags/id.png"
+    },
+    {
+      "name": "Nigeria",
+      "value": 227882945,
+      "image": "/stats/flags/ng.png"
+    },
+    {
+      "name": "United States",
+      "value": 336755052,
+      "image": "/stats/flags/us.png"
+    },
+    {
+      "name": "Bangladesh",
+      "value": 171466990,
+      "image": "/stats/flags/bd.png"
+    },
+    {
+      "name": "Japan",
+      "value": 124516650,
+      "image": "/stats/flags/jp.png"
+    },
+    {
+      "name": "Mexico",
+      "value": 129739759,
+      "image": "/stats/flags/mx.png"
+    },
+    {
+      "name": "Egypt",
+      "value": 114535772,
+      "image": "/stats/flags/eg.png"
+    },
+    {
+      "name": "China",
+      "value": 1410710000,
+      "image": "/stats/flags/cn.png"
+    },
+    {
+      "name": "India",
+      "value": 1438069596,
+      "image": "/stats/flags/in.png"
+    }
+  ],
+  "subscribeAnimation": "buttons"
+}

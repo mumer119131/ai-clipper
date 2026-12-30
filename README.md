@@ -30,6 +30,26 @@ INGEST → TRANSCRIPT → AI HIGHLIGHTS → [your review] → DOWNLOAD → RENDE
    captions and is the fallback when FFmpeg with libass is unavailable. Set
    `RENDER_ENGINE=remotion` to use the full browser effects for every export.
 
+## Higher or Lower
+
+Open **Studio → Higher or Lower** at `/higher-lower`. Start with the
+[six-round population example](public/stats/higher-lower.json) or edit the pairs.
+Use `"quiz": "higher-lower"`, a title, a unit, and 2–20 items. Each adjacent
+pair makes one round. Give both items distinct names and different nonnegative
+values. The first value is visible and the second is hidden until the reveal.
+
+**Quiz effects** controls the intro, photos, difficulty order and labels,
+progress, countdown, reveal animation, score prompt, automatic metadata and
+Kokoro narration. Easy to hard sorts by the gap divided by the larger value.
+Disable it for manual ordering. Narrated guesses last at least three seconds.
+The voice asks a shorter question when a name would run into the reveal.
+Viewers keep their own score and can check the answer key at the end.
+
+Choose sounds and channel branding separately. Save settings as a channel
+preset or save the quiz as JSON. Keep any local pictures or custom audio
+alongside the JSON to reselect later. Use the preview menu to check each
+answer before exporting or scheduling the Short.
+
 ## Head-to-head battles
 
 Open **Studio → Head-to-head** or visit `/battles`. Use the table or import

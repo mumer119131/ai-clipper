@@ -14,6 +14,22 @@ export const statsSeoSchema = z.object({
 export type StatsSeo = z.infer<typeof statsSeoSchema>;
 
 export function statsSeo(data: StudioData): StatsSeo {
+  if ("quiz" in data) {
+    const topic = clean(data.title) || "Quiz";
+    if (!data.autoSeo) return { title: topic, description: topic, tags: [] };
+    const names = data.items.map(item => clean(item.name));
+    const count = names.length / 2;
+    const tags: string[] = [];
+    for (const text of ["higher or lower", topic, data.unit, "quiz", "shorts", ...names]) {
+      const tag = tagText(text);
+      if (tag && !tags.includes(tag) && tags.length < 15 && tagCost([...tags, tag]) <= 500) tags.push(tag);
+    }
+    const description = [topic, "Which has more? Compare each pair in " + clean(data.unit) + ". One point per correct answer.",
+      names.join(", "), data.scorePrompt && "Can you score " + count + "/" + count + "? Comment your score!",
+      data.source && "Source: " + clean(data.source), data.branding && clean(data.channelName),
+      "#HigherOrLower #Quiz #Shorts"].filter(Boolean).join("\n\n");
+    return { title: ("Higher or Lower? " + topic + " | " + count + (count === 1 ? " Round" : " Rounds")).slice(0,100).replace(/[\uD800-\uDBFF]$/, ""), description, tags };
+  }
   if ("rounds" in data) {
     const title = clean(data.title) || "Head-to-head";
     if (!data.autoSeo) return { title, description: title, tags: [] };

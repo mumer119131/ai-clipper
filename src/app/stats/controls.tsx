@@ -1,3 +1,4 @@
+import { QuizEffects } from "../higher-lower/controls";
 import { BattleEffects } from "../battles/controls";
 import { ChannelLogo } from "./channel-logo";
 import { RaceControls } from "../stats-over-time/controls";
@@ -21,7 +22,7 @@ export function StatsControls({ data, update, audio, chooseAudio, setBusy }: {
 }) {
   const patch = (changes: Partial<StudioData>) => update({ ...data, ...changes } as StudioData);
   return <div className="divide-y divide-border border-y border-border text-sm">
-    {"rounds" in data ? <BattleEffects data={data} update={update} /> : "years" in data ? <RaceControls data={data} update={update} /> : <>
+    {"quiz" in data ? <QuizEffects data={data} update={update} /> : "rounds" in data ? <BattleEffects data={data} update={update} /> : "years" in data ? <RaceControls data={data} update={update} /> : <>
     <fieldset className="pb-4">
       <legend className="py-4 font-semibold">Camera style</legend>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -113,9 +114,9 @@ export function StatsControls({ data, update, audio, chooseAudio, setBusy }: {
     <details>
       <summary className="cursor-pointer py-4 font-semibold">Music and sound effects</summary>
       <div className="grid gap-5 pb-5">
-        <div className="flex items-center justify-between"><label htmlFor="ticks">{"rounds" in data ? "Round and button sounds" : "years" in data ? "Timeline ticks" : "Counter ticks"}</label>
+        <div className="flex items-center justify-between"><label htmlFor="ticks">{"quiz" in data ? "Intro, countdown and button sounds" : "rounds" in data ? "Round and button sounds" : "years" in data ? "Timeline ticks" : "Counter ticks"}</label>
           <Switch id="ticks" checked={data.soundEffects} onCheckedChange={soundEffects => patch({ soundEffects })} /></div>
-        <div className="flex items-center justify-between"><label htmlFor="podium">{"years" in data ? "Final reveal sound" : "Winner sounds · buildup and impact"}</label>
+        <div className="flex items-center justify-between"><label htmlFor="podium">{"quiz" in data ? "Answer chime" : "years" in data ? "Final reveal sound" : "Winner sounds · buildup and impact"}</label>
           <Switch id="podium" checked={data.podiumSounds} onCheckedChange={podiumSounds => patch({ podiumSounds })} /></div>
         <Range label="Effects volume" min={0} max={100} step={1} value={Math.round(data.effectsVolume * 100)} unit="%" change={v => patch({ effectsVolume: v / 100 })} />
         <label>Background track
@@ -134,7 +135,7 @@ export function StatsControls({ data, update, audio, chooseAudio, setBusy }: {
     <details>
       <summary className="cursor-pointer py-4 font-semibold">Channel and ending</summary>
       <div className="grid gap-5 pb-5">
-        {"rounds" in data && <div className="flex items-center justify-between"><label htmlFor="branding">Show channel branding</label>
+        {"branding" in data && <div className="flex items-center justify-between"><label htmlFor="branding">Show channel branding</label>
           <Switch id="branding" checked={data.branding} onCheckedChange={branding => patch({ branding })} /></div>}
         <ChannelLogo logo={data.channelLogo} change={channelLogo => patch({ channelLogo })} setBusy={setBusy} />
         <label>Channel name at the bottom
