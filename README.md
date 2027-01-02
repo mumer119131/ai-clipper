@@ -30,6 +30,16 @@ INGEST → TRANSCRIPT → AI HIGHLIGHTS → [your review] → DOWNLOAD → RENDE
    captions and is the fallback when FFmpeg with libass is unavailable. Set
    `RENDER_ENGINE=remotion` to use the full browser effects for every export.
 
+## True Scale
+
+Open **Studio → True Scale** at `/true-scale`. Try the [astronaut-to-Sun example](public/stats/true-scale.json) or import a JSON file with `trueScale` set to `true`, a title and 2–24 objects.
+
+- Give each object a unique `name`, a `model`, a positive `size` and a `measure` of `mm`, `cm`, `m`, `km`, `ft` or `mi`. The editor can sort mixed units by physical size. In JSON, list them smallest first.
+- The sphere, moon, earth, jupiter and sun models use diameter. Person (astronaut), car, house, rocket, tower, mountain and cube use vertical height. Shapes, surface details and spacing are illustrative. Only the specified dimension is compared.
+- The camera uses one orthographic scale for every visible object. Earlier objects can shrink below a pixel. The comparison switches from the previous object to the first for the finale.
+- Change travel time, minimum hold, display options and voice in **Camera, display and narration**. Optional `hook`, per-object `speech` and `closing` fields override the generated lines. Update custom narration when editing measurements.
+- Presets store presentation settings separately from the objects and narration text. MP4 rendering, Library saves and publishing work through the shared Studio controls.
+
 ## Elimination Battle
 
 Open **Studio → Elimination Battle** at `/elimination` and try the [population knockout example](public/stats/elimination.json).

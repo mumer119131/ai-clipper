@@ -1,3 +1,4 @@
+import { ScaleEffects } from "../true-scale/controls";
 import { EliminationEffects } from "../elimination/controls";
 import { MapEffects } from "../conflict-map/controls";
 import { QuizEffects } from "../higher-lower/controls";
@@ -24,7 +25,7 @@ export function StatsControls({ data, update, audio, chooseAudio, setBusy }: {
 }) {
   const patch = (changes: Partial<StudioData>) => update({ ...data, ...changes } as StudioData);
   return <div className="divide-y divide-border border-y border-border text-sm">
-    {"elimination" in data ? <EliminationEffects data={data} update={update} /> : "map" in data ? <MapEffects data={data} update={update} /> : "quiz" in data ? <QuizEffects data={data} update={update} /> : "rounds" in data ? <BattleEffects data={data} update={update} /> : "years" in data ? <RaceControls data={data} update={update} /> : <>
+    {"trueScale" in data ? <ScaleEffects data={data} update={update} /> : "elimination" in data ? <EliminationEffects data={data} update={update} /> : "map" in data ? <MapEffects data={data} update={update} /> : "quiz" in data ? <QuizEffects data={data} update={update} /> : "rounds" in data ? <BattleEffects data={data} update={update} /> : "years" in data ? <RaceControls data={data} update={update} /> : <>
     <fieldset className="pb-4">
       <legend className="py-4 font-semibold">Camera style</legend>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -116,9 +117,9 @@ export function StatsControls({ data, update, audio, chooseAudio, setBusy }: {
     <details>
       <summary className="cursor-pointer py-4 font-semibold">Music and sound effects</summary>
       <div className="grid gap-5 pb-5">
-        <div className="flex items-center justify-between"><label htmlFor="ticks">{"elimination" in data ? "Round and button sounds" : "map" in data ? "Camera and button sounds" : "quiz" in data ? "Intro, countdown and button sounds" : "rounds" in data ? "Round and button sounds" : "years" in data ? "Timeline ticks" : "Counter ticks"}</label>
+        <div className="flex items-center justify-between"><label htmlFor="ticks">{"trueScale" in data ? "Camera and button sounds" : "elimination" in data ? "Round and button sounds" : "map" in data ? "Camera and button sounds" : "quiz" in data ? "Intro, countdown and button sounds" : "rounds" in data ? "Round and button sounds" : "years" in data ? "Timeline ticks" : "Counter ticks"}</label>
           <Switch id="ticks" checked={data.soundEffects} onCheckedChange={soundEffects => patch({ soundEffects })} /></div>
-        <div className="flex items-center justify-between"><label htmlFor="podium">{"elimination" in data ? "Winner chime" : "map" in data ? "Impact sound" : "quiz" in data ? "Answer chime" : "years" in data ? "Final reveal sound" : "Winner sounds · buildup and impact"}</label>
+        <div className="flex items-center justify-between"><label htmlFor="podium">{"trueScale" in data ? "Final reveal sound" : "elimination" in data ? "Winner chime" : "map" in data ? "Impact sound" : "quiz" in data ? "Answer chime" : "years" in data ? "Final reveal sound" : "Winner sounds · buildup and impact"}</label>
           <Switch id="podium" checked={data.podiumSounds} onCheckedChange={podiumSounds => patch({ podiumSounds })} /></div>
         <Range label="Effects volume" min={0} max={100} step={1} value={Math.round(data.effectsVolume * 100)} unit="%" change={v => patch({ effectsVolume: v / 100 })} />
         <label>Background track

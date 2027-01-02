@@ -1,3 +1,4 @@
+import { sizeText, diameter } from "./true-scale";
 import { ruleText } from "./elimination";
 import { z } from "zod";
 import type { StudioData } from "./stats";
@@ -15,6 +16,13 @@ export const statsSeoSchema = z.object({
 export type StatsSeo = z.infer<typeof statsSeoSchema>;
 
 export function statsSeo(data: StudioData): StatsSeo {
+  if ("trueScale" in data) {
+    const topic=clean(data.title)||"True Scale";
+    if(!data.autoSeo)return {title:topic,description:topic,tags:[]};
+    return {title:topic+" | True Size Comparison #Shorts",
+      description:[clean(data.hook),"Size comparison with illustrative spacing.",...data.items.map(o=>clean(o.name)+" · "+sizeText(o)+" "+(diameter(o.model)?"diameter":"height")),clean(data.source),data.branding&&clean(data.channelName),"#TrueScale #SizeComparison #Shorts"].filter(Boolean).join("\n"),
+      tags:[...new Set(["size comparison","true scale","Shorts",...data.items.map(o=>tagText(o.name))])].filter(Boolean).slice(0,12)};
+  }
   if ("elimination" in data) {
     const topic=clean(data.title)||"Elimination Battle";
     if (!data.autoSeo) return {title:topic,description:topic,tags:[]};

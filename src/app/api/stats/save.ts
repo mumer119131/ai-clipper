@@ -26,8 +26,8 @@ export async function saveStatsExport(data: StudioData, delivery: StatsDelivery,
     const qualityStatus = exportQualityStatus(report, false);
     signal.throwIfAborted();
     await db.video.create({ data: {
-      id: videoId, creatorChannelId: delivery.channelId, sourceType: "stats", ytId: videoId, url: "elimination" in data ? "/elimination" : "map" in data ? "/conflict-map" : "quiz" in data ? "/higher-lower" : "rounds" in data ? "/battles" : "years" in data ? "/stats-over-time" : "/stats",
-      title: data.title, channel: "elimination" in data ? "Elimination Battle" : "map" in data ? "Conflict Map" : "quiz" in data ? "Higher or Lower" : "rounds" in data ? "Head-to-head battle" : "years" in data ? "Stats over time" : "Stats Short", duration: Math.ceil(duration), status: "ready",
+      id: videoId, creatorChannelId: delivery.channelId, sourceType: "stats", ytId: videoId, url: "trueScale" in data ? "/true-scale" : "elimination" in data ? "/elimination" : "map" in data ? "/conflict-map" : "quiz" in data ? "/higher-lower" : "rounds" in data ? "/battles" : "years" in data ? "/stats-over-time" : "/stats",
+      title: data.title, channel: "trueScale" in data ? "True Scale" : "elimination" in data ? "Elimination Battle" : "map" in data ? "Conflict Map" : "quiz" in data ? "Higher or Lower" : "rounds" in data ? "Head-to-head battle" : "years" in data ? "Stats over time" : "Stats Short", duration: Math.ceil(duration), status: "ready",
       clips: { create: {
         id: clipId, title: data.title, ytTitle: seo.title, ytDescription: seo.description, hashtags: JSON.stringify(seo.tags), start: 0, end: duration,
         status: "done", filePath: file, renderVersion: randomUUID(), qualityStatus,

@@ -1,0 +1,19 @@
+{
+  "trueScale": true,
+  "title": "From a person to the Sun",
+  "source": "Illustrative heights. Rounded diameters from NASA Science · science.nasa.gov/solar-system/",
+  "hook": "How far back would we have to zoom to fit the Sun on this screen?",
+  "closing": "Nearly eight hundred million astronauts, head to toe, would span the Sun.",
+  "items": [
+    {"name":"An astronaut","model":"person","size":1.8,"measure":"m","speech":"Start with an astronaut, one point eight meters tall."},
+    {"name":"A two-story house","model":"house","size":8,"measure":"m","speech":"This house is eight meters tall."},
+    {"name":"A space rocket","model":"rocket","size":100,"measure":"m","speech":"A hundred meters. That's more than twelve houses."},
+    {"name":"A skyscraper","model":"tower","size":800,"measure":"m","speech":"Stack eight of those rockets to reach this tower's tip."},
+    {"name":"A mountain","model":"mountain","size":8800,"measure":"m","speech":"This mountain rises almost nine kilometers."},
+    {"name":"The Moon","model":"moon","size":3474,"measure":"km","speech":"Now that mountain is barely a dot beside the Moon."},
+    {"name":"Earth","model":"earth","size":12800,"measure":"km","speech":"Nearly four Moons could fit across Earth."},
+    {"name":"Jupiter","model":"jupiter","size":143000,"measure":"km","speech":"Jupiter measures more than eleven Earths across."},
+    {"name":"The Sun","model":"sun","size":1400000,"measure":"km","speech":"And the Sun spans almost ten Jupiters."}
+  ],
+  "subscribeAnimation":"buttons"
+}

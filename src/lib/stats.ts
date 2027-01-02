@@ -1,3 +1,4 @@
+import { scalePlan, scaleSounds, models, meters } from "./true-scale";
 import { survivors, eliminationPlan, eliminationSounds } from "./elimination";
 import { mapActions, mapPlan, mapSounds, countryNames } from "./conflict-map";
 import { quizPlan, quizSounds } from "./higher-lower";
@@ -142,6 +143,29 @@ function validateQuiz(data: Quiz, ctx: z.RefinementCtx) {
 }
 export const quizSchema = quizBase.superRefine(validateQuiz);
 
+const scaleBase=quizBase.pick({
+ title:true,source:true,branding:true,channelName:true,channelLogo:true,subscribeAnimation:true,subscribeDuration:true,
+ background:true,backgroundVolume:true,soundEffects:true,podiumSounds:true,effectsVolume:true,autoSeo:true,narrationVoice:true,showProgress:true
+}).extend({
+ trueScale:z.literal(true),hook:z.string().trim().max(90).default(""),closing:z.string().trim().max(100).default(""),
+ items:z.array(z.object({name:contender.shape.name,model:z.enum(models),size:z.number().min(.000001).max(1e15),
+ measure:z.enum(["mm","cm","m","km","ft","mi"]),speech:z.string().trim().max(100).default(""),image:z.undefined().optional()})).min(2).max(24),
+ narration:z.boolean().default(true),opening:z.boolean().default(true),finalComparison:z.boolean().default(true),
+ rotation:z.boolean().default(true),showGrid:z.boolean().default(true),showStars:z.boolean().default(true),
+ showRuler:z.boolean().default(true),showRatio:z.boolean().default(true),showSize:z.boolean().default(true),
+ travelSeconds:z.number().min(1).max(6).default(2.5),holdSeconds:z.number().min(1).max(7).default(2),
+});
+export type TrueScale=z.infer<typeof scaleBase>;
+export const scaleSchema=scaleBase.superRefine((data,ctx)=>{
+ const names=new Set<string>();
+ for(const [i,item] of data.items.entries()){
+ if(names.has(item.name.toLowerCase()))ctx.addIssue({code:"custom",path:["items",i],message:"Use a unique object name."});
+ names.add(item.name.toLowerCase());
+ if(i&&meters(data.items[i-1])>meters(item))ctx.addIssue({code:"custom",path:["items",i],message:"Sort objects from smallest to largest after converting units."});
+ }
+});
+const scalePreset=scaleBase.omit({trueScale:true,hook:true,closing:true,items:true,title:true,source:true});
+
 const eliminationItem = contender.extend({
   scores:z.array(z.number().min(-1e12).max(1e12)).min(1).max(12)
 });
@@ -218,18 +242,19 @@ const content = { title: true, unit: true, source: true, items: true } as const;
 const quizPreset = quizBase.omit({ ...content, quiz: true });
 const towerPreset = statsSchema.omit(content);
 const racePreset = raceBase.omit({ ...content, years: true });
-export type StudioKind = "elimination" | "map" | "quiz" | "tower" | "race" | "battle";
+export type StudioKind = "scale" | "elimination" | "map" | "quiz" | "tower" | "race" | "battle";
 export function statsPresetSchema(kind: StudioKind) {
+  if (kind === "scale") return scalePreset;
   if (kind === "elimination") return eliminationPreset;
   if (kind === "map") return mapPreset;
   if (kind === "quiz") return quizPreset;
   if (kind === "battle") return battlePreset;
   return kind === "race" ? racePreset : towerPreset;
 }
-export type StatsStyle = z.infer<typeof eliminationPreset> | z.infer<typeof mapPreset> | z.infer<typeof quizPreset> | z.infer<typeof towerPreset> | z.infer<typeof racePreset> | z.infer<typeof battlePreset>;
+export type StatsStyle = z.infer<typeof scalePreset> | z.infer<typeof eliminationPreset> | z.infer<typeof mapPreset> | z.infer<typeof quizPreset> | z.infer<typeof towerPreset> | z.infer<typeof racePreset> | z.infer<typeof battlePreset>;
 
 export type Race = z.infer<typeof raceBase>;
-export type StudioData = Elimination | ConflictMap | Stats | Race | Battle | Quiz;
+export type StudioData = TrueScale | Elimination | ConflictMap | Stats | Race | Battle | Quiz;
 function validateRace(data: Race, ctx: z.RefinementCtx) {
   if (data.years.some((year, i) => i > 0 && year <= data.years[i - 1])) {
     ctx.addIssue({ code: "custom", path: ["years"], message: "Enter unique years in increasing order." });
@@ -373,6 +398,7 @@ export function pullbackStart(data: Stats) {
 
 export function outroStart(data: StudioData) {
   const fade = data.subscribeAnimation === "none" ? 0 : rankingFadeFrames;
+  if ("trueScale" in data) return scalePlan(data).end + fade;
   if ("elimination" in data) return eliminationPlan(data).end + fade;
   if ("map" in data) return mapPlan(data).end + fade;
   if ("quiz" in data) return quizPlan(data).end + fade;
@@ -428,7 +454,7 @@ function raceSounds(data: Race) {
 }
 
 export function statsSounds(data: StudioData) {
-  const sounds = "elimination" in data ? eliminationSounds(data) : "map" in data ? mapSounds(data) : "quiz" in data ? quizSounds(data) : "rounds" in data ? battleSounds(data) : "years" in data ? raceSounds(data) : towerSounds(data);
+  const sounds = "trueScale" in data ? scaleSounds(data) : "elimination" in data ? eliminationSounds(data) : "map" in data ? mapSounds(data) : "quiz" in data ? quizSounds(data) : "rounds" in data ? battleSounds(data) : "years" in data ? raceSounds(data) : towerSounds(data);
   if (data.subscribeAnimation === "buttons" && (!("branding" in data) || data.soundEffects)) {
     const start = outroStart(data);
     const length = statsFrames(data) - start;
