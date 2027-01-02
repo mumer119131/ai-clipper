@@ -7,7 +7,7 @@ import { statsPresetSchema, type StudioKind, type StatsStyle } from "@/lib/stats
 
 async function scope(channelId: string, kind: StudioKind) {
   const { active } = await getCreatorChannels();
-  if (channelId !== active.id || !["map", "quiz", "battle", "race", "tower"].includes(kind)) throw Error("Refresh the current channel.");
+  if (channelId !== active.id || !["elimination", "map", "quiz", "battle", "race", "tower"].includes(kind)) throw Error("Refresh the current channel.");
   return { creatorChannelId: active.id, studio: kind };
 }
 

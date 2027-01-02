@@ -1,3 +1,4 @@
+import { EliminationFrame } from "./EliminationFrame";
 import { MapFrame } from "./MapFrame";
 import { QuizFrame } from "./QuizFrame";
 import { BattleFrame } from "./BattleFrame";
@@ -91,7 +92,7 @@ export function StatsFrame({ data, frame, picture, orbit }: FrameProps & { data:
   const opacity = data.subscribeAnimation === "none" ? 1 : ease((start - frame) / rankingFadeFrames);
   return <div style={{ containerType: "inline-size", width: "100%", height: "100%", position: "relative", overflow: "hidden",
     background: "linear-gradient(#faf9f5 42%, #e4e8ec)", fontFamily: '"Clip Inter", sans-serif', color: "#142137", lineHeight: 1 }}>
-    {opacity > 0 && <div style={{ opacity }}>{"map" in data ? <MapFrame data={data} frame={frame} orbit={orbit} /> : "quiz" in data ? <QuizFrame data={data} frame={frame} picture={picture} /> : "rounds" in data ? <BattleFrame data={data} frame={frame} picture={picture} /> : <RaceFrame data={data} frame={frame} picture={picture} />}</div>}
+    {opacity > 0 && <div style={{ opacity }}>{"elimination" in data ? <EliminationFrame data={data} frame={frame} picture={picture} /> : "map" in data ? <MapFrame data={data} frame={frame} orbit={orbit} /> : "quiz" in data ? <QuizFrame data={data} frame={frame} picture={picture} /> : "rounds" in data ? <BattleFrame data={data} frame={frame} picture={picture} /> : <RaceFrame data={data} frame={frame} picture={picture} />}</div>}
     <Ending picture={picture} data={"branding" in data && !data.branding ? { ...data, channelName: "", channelLogo: undefined } : data} frame={frame} />
   </div>;
 }

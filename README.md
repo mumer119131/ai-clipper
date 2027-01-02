@@ -30,6 +30,18 @@ INGEST → TRANSCRIPT → AI HIGHLIGHTS → [your review] → DOWNLOAD → RENDE
    captions and is the fallback when FFmpeg with libass is unavailable. Set
    `RENDER_ENGINE=remotion` to use the full browser effects for every export.
 
+## Elimination Battle
+
+Open **Studio → Elimination Battle** at `/elimination` and try the [population knockout example](public/stats/elimination.json).
+It uses the bundled World Bank population series, with population in millions and growth percentages rounded to one decimal place.
+
+- Enter 2–50 contenders and 1–12 rules. Each contender’s `scores` array follows the order of the rules. Moving a round also moves its scores.
+- Use `gte` to keep values at or above the threshold, or `lte` to keep values at or below it. Each round must eliminate someone and the last must leave a single winner.
+- Set `hook` for the intro and optional `speech` on individual rules. Blank fields generate narration automatically. Check custom lines whenever the data changes.
+- Select a flag, portrait or initials. For local pictures, reselect the matching files when importing JSON.
+- Use **Battle effects and narration** for the countdown, scores, survivor count, reveal, animation, voice and timing. Saved presets exclude contenders, rules, voice scripts and the hook.
+- Preview any round before exporting. Rendering an MP4 alone does not publish it.
+
 ## Conflict Map
 
 Open **Studio → Conflict Map** at `/conflict-map`. Use the [example timeline](public/stats/conflict-map.json)

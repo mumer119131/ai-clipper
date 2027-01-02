@@ -15,7 +15,7 @@ export async function switchCreatorChannel(id: string, pathname: string) {
   const channel = await db.creatorChannel.findUnique({ where: { id }, select: { id: true } });
   if (!channel) return;
   await selectChannel(channel.id);
-  redirect(["/", "/library", "/settings", "/presets", "/reuploader", "/stats", "/stats-over-time", "/battles", "/higher-lower", "/conflict-map"].includes(pathname) ? pathname : "/library");
+  redirect(["/", "/library", "/settings", "/presets", "/reuploader", "/stats", "/stats-over-time", "/battles", "/higher-lower", "/elimination", "/conflict-map"].includes(pathname) ? pathname : "/library");
 }
 
 function profileUrl(input: string, domain: string) {

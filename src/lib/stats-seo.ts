@@ -1,3 +1,4 @@
+import { ruleText } from "./elimination";
 import { z } from "zod";
 import type { StudioData } from "./stats";
 
@@ -14,6 +15,14 @@ export const statsSeoSchema = z.object({
 export type StatsSeo = z.infer<typeof statsSeoSchema>;
 
 export function statsSeo(data: StudioData): StatsSeo {
+  if ("elimination" in data) {
+    const topic=clean(data.title)||"Elimination Battle";
+    if (!data.autoSeo) return {title:topic,description:topic,tags:[]};
+    const rules=data.rules.map((r,i)=>(i+1)+". "+clean(ruleText(r)));
+    return {title:topic+" | Who survives? #Shorts",
+      description:[data.items.length+" contenders. Only one can win.",clean(data.hook),...rules,clean(data.source),data.branding && clean(data.channelName),"#EliminationBattle #Shorts"].filter(Boolean).join("\n"),
+      tags:[...new Set(["Elimination Battle","knockout","Shorts",...data.rules.map(r=>tagText(r.label))])].filter(Boolean).slice(0,7)};
+  }
   if ("map" in data) {
     const topic=clean(data.title) || "Military timeline";
     if (!data.autoSeo) return {title:topic,description:topic,tags:[]};
