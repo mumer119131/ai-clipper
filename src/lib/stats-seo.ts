@@ -14,6 +14,23 @@ export const statsSeoSchema = z.object({
 export type StatsSeo = z.infer<typeof statsSeoSchema>;
 
 export function statsSeo(data: StudioData): StatsSeo {
+  if ("map" in data) {
+    const topic=clean(data.title) || "Military timeline";
+    if (!data.autoSeo) return {title:topic,description:topic,tags:[]};
+    const range=data.items[0].year===data.items.at(-1)!.year ? String(data.items[0].year) : data.items[0].year+"–"+data.items.at(-1)!.year;
+    const tags=[...new Set([data.actor,"history","geography","animated map",...data.items.map(e=>e.name)])].slice(0,12).map(tagText);
+    const sources=[...new Set([data.reference,...data.items.map(e=>e.citation)].filter(Boolean))];
+    const lines=[data.actor+" · Selected military actions. Modern borders and country markers are illustrative. Arcs show involvement, not actual routes.",
+      ...data.items.map(e=>e.year+" · "+e.name+" · "+e.action+" — "+clean(e.caption)),
+      clean(data.source),"Map data · Natural Earth",data.branding && clean(data.channelName),"#History #Geography #Shorts",...sources].filter(Boolean);
+    let description="";
+    for(const line of lines){
+      const next=description ? description+"\n"+line : String(line);
+      if(new TextEncoder().encode(next).length>5000) break;
+      description=next;
+    }
+    return {title:topic+" | "+range,description,tags};
+  }
   if ("quiz" in data) {
     const topic = clean(data.title) || "Quiz";
     if (!data.autoSeo) return { title: topic, description: topic, tags: [] };

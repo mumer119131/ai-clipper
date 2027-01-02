@@ -1,4 +1,4 @@
-import { quizSchema, battleSchema, raceSchema } from "@/lib/stats";
+import { mapSchema, quizSchema, battleSchema, raceSchema } from "@/lib/stats";
 import { raceNarration } from "@/lib/pipeline/race-narration";
 
 export async function POST(request: Request) {
@@ -9,7 +9,8 @@ export async function POST(request: Request) {
   if (raw.length > 500000) return new Response("Timeline too large.", { status: 413 });
   let input: unknown;
   try { input = JSON.parse(raw); } catch { return new Response("Invalid JSON.", { status: 400 }); }
-  const data = (input && typeof input === "object" && "quiz" in input ? quizSchema : input && typeof input === "object" && "rounds" in input ? battleSchema : raceSchema).safeParse(input);
+  const schema = input && typeof input === "object" ? ("map" in input ? mapSchema : "quiz" in input ? quizSchema : "rounds" in input ? battleSchema : raceSchema) : raceSchema;
+  const data = schema.safeParse(input);
   if (!data.success || !data.data.narration) return new Response("Check your timeline.", { status: 400 });
   try {
     const lines = await raceNarration(data.data, request.signal);

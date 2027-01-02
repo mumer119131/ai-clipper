@@ -1,0 +1,16 @@
+{
+  "map": "conflict",
+  "actor": "United States",
+  "title": "Selected U.S. military actions",
+  "source": "Congressional Research Service · R42738",
+  "narration": true,
+  "items": [
+    {"year":1986,"name":"Libya","action":"Airstrike","caption":"U.S. aircraft bombed military sites in Libya in April."},
+    {"year":1989,"name":"Panama","action":"Invasion","caption":"U.S. forces invaded Panama to remove Manuel Noriega from power."},
+    {"year":1993,"name":"Iraq","action":"Missile strike","caption":"U.S. missiles struck the Iraqi intelligence headquarters in Baghdad."},
+    {"year":1998,"name":"Sudan","action":"Missile strike","caption":"The U.S. struck a site in Sudan during a wider operation that also targeted Afghanistan."},
+    {"year":2001,"name":"Afghanistan","action":"Airstrike","caption":"The U.S. began a campaign against al-Qaeda and the Taliban in October."},
+    {"year":2017,"name":"Syria","action":"Missile strike","caption":"The U.S. launched cruise missiles at a Syrian airfield.","citation":"https://policy.defense.gov/Portals/11/Documents/CHMR/CIVCAS%201057%20Report%20-%20FINAL2017.pdf"}
+  ],
+  "reference": "https://www.everycrsreport.com/files/2021-09-08_R42738_aa1666207bf33c8888068717c0bb3d10c49ab1dd.pdf"
+}

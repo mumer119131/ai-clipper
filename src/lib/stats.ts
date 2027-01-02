@@ -1,3 +1,4 @@
+import { mapActions, mapPlan, mapSounds, countryNames } from "./conflict-map";
 import { quizPlan, quizSounds } from "./higher-lower";
 import { battlePlan, battleSounds } from "./battle";
 import { racePlan, raceEnd, raceHold, summaryDuration } from "./race-plan";
@@ -140,21 +141,49 @@ function validateQuiz(data: Quiz, ctx: z.RefinementCtx) {
 }
 export const quizSchema = quizBase.superRefine(validateQuiz);
 
+const country = z.string().refine(name=>countryNames.includes(name),"Choose a country from the map.");
+const citation=z.string().url().max(300).regex(/^https:\/\//).optional();
+const mapBase = quizBase.pick({
+  title:true,source:true,branding:true,channelLogo:true,channelName:true,subscribeAnimation:true,
+  subscribeDuration:true,background:true,backgroundVolume:true,soundEffects:true,podiumSounds:true,
+  effectsVolume:true,autoSeo:true,narrationVoice:true,
+}).extend({
+  map:z.literal("conflict"),actor:country,reference:citation,
+  items:z.array(z.object({
+    year:z.number().int().min(1).max(9999),name:country,action:z.enum(mapActions),
+    caption:z.string().trim().min(1).max(115),citation,image:z.undefined().optional(),
+  })).min(1).max(20),
+  narration:z.boolean().default(true),mapIntro:z.boolean().default(true),mapSummary:z.boolean().default(true),
+  showRoute:z.boolean().default(true),showGrid:z.boolean().default(true),showTimeline:z.boolean().default(true),
+  showHistory:z.boolean().default(true),showImpact:z.boolean().default(true),showBomb:z.boolean().default(true),
+  showCaption:z.boolean().default(true),showSource:z.boolean().default(true),autoZoom:z.boolean().default(true),
+  eventSeconds:z.number().min(3).max(15).default(6),zoom:z.number().min(1).max(3).default(1.65),
+});
+export type ConflictMap=z.infer<typeof mapBase>;
+export const mapSchema=mapBase.superRefine((data,ctx)=>{
+  data.items.forEach((event,i)=>{
+    if(event.name===data.actor)ctx.addIssue({code:"custom",path:["items",i],message:"Choose a different country from the acting country."});
+    if(i && data.items[i-1].year>event.year)ctx.addIssue({code:"custom",path:["items",i],message:"Keep events in chronological order."});
+  });
+});
+const mapPreset=mapBase.omit({title:true,actor:true,source:true,reference:true,map:true,items:true});
+
 // A preset only owns presentation. The open dataset and publishing choices stay local.
 const content = { title: true, unit: true, source: true, items: true } as const;
 const quizPreset = quizBase.omit({ ...content, quiz: true });
 const towerPreset = statsSchema.omit(content);
 const racePreset = raceBase.omit({ ...content, years: true });
-export type StudioKind = "quiz" | "tower" | "race" | "battle";
+export type StudioKind = "map" | "quiz" | "tower" | "race" | "battle";
 export function statsPresetSchema(kind: StudioKind) {
+  if (kind === "map") return mapPreset;
   if (kind === "quiz") return quizPreset;
   if (kind === "battle") return battlePreset;
   return kind === "race" ? racePreset : towerPreset;
 }
-export type StatsStyle = z.infer<typeof quizPreset> | z.infer<typeof towerPreset> | z.infer<typeof racePreset> | z.infer<typeof battlePreset>;
+export type StatsStyle = z.infer<typeof mapPreset> | z.infer<typeof quizPreset> | z.infer<typeof towerPreset> | z.infer<typeof racePreset> | z.infer<typeof battlePreset>;
 
 export type Race = z.infer<typeof raceBase>;
-export type StudioData = Stats | Race | Battle | Quiz;
+export type StudioData = ConflictMap | Stats | Race | Battle | Quiz;
 function validateRace(data: Race, ctx: z.RefinementCtx) {
   if (data.years.some((year, i) => i > 0 && year <= data.years[i - 1])) {
     ctx.addIssue({ code: "custom", path: ["years"], message: "Enter unique years in increasing order." });
@@ -297,6 +326,7 @@ export function pullbackStart(data: Stats) {
 
 export function outroStart(data: StudioData) {
   const fade = data.subscribeAnimation === "none" ? 0 : rankingFadeFrames;
+  if ("map" in data) return mapPlan(data).end + fade;
   if ("quiz" in data) return quizPlan(data).end + fade;
   if ("rounds" in data) return battlePlan(data).end + fade;
   if ("years" in data) return raceEnd(data) + raceHold(data) + (data.endingSummary ? summaryDuration : 0) + fade;
@@ -350,7 +380,7 @@ function raceSounds(data: Race) {
 }
 
 export function statsSounds(data: StudioData) {
-  const sounds = "quiz" in data ? quizSounds(data) : "rounds" in data ? battleSounds(data) : "years" in data ? raceSounds(data) : towerSounds(data);
+  const sounds = "map" in data ? mapSounds(data) : "quiz" in data ? quizSounds(data) : "rounds" in data ? battleSounds(data) : "years" in data ? raceSounds(data) : towerSounds(data);
   if (data.subscribeAnimation === "buttons" && (!("branding" in data) || data.soundEffects)) {
     const start = outroStart(data);
     const length = statsFrames(data) - start;

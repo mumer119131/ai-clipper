@@ -30,6 +30,27 @@ INGEST → TRANSCRIPT → AI HIGHLIGHTS → [your review] → DOWNLOAD → RENDE
    captions and is the fallback when FFmpeg with libass is unavailable. Set
    `RENDER_ENGINE=remotion` to use the full browser effects for every export.
 
+## Conflict Map
+
+Open **Studio → Conflict Map** at `/conflict-map`. Use the [example timeline](public/stats/conflict-map.json)
+or select an acting country and **Start fresh**. The editor supports 1–20 dated events.
+Each event needs a year, a modern country name, an action and a caption. Optional HTTPS
+references appear in generated YouTube descriptions. Check dates, captions and source
+links before publishing. The editor does not research events automatically.
+
+Drag the globe to inspect it and select a year to preview a marker. Playback and MP4
+exports use the recorded camera path. Kokoro reads the opening, dates, locations,
+captions and recap. Narrated events can run longer than the selected minimum.
+Map effects include zoom, grid, connecting arcs, earlier locations, impact rings
+and a stylized bomb for airstrikes and missile strikes. Save the style in a channel
+preset and the timeline as JSON.
+
+The [Natural Earth 1:110m map](https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/)
+uses simplified contemporary boundaries. Its 177 geographic entries include territories
+and omit some small states. Markers use label points, not attack coordinates. Arcs
+connect the acting country with event countries and are illustrative. The US example
+selects six events from 1986–2017 documented in the linked reports.
+
 ## Higher or Lower
 
 Open **Studio → Higher or Lower** at `/higher-lower`. Start with the

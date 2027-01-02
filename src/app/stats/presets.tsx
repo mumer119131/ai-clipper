@@ -16,7 +16,7 @@ export function StatsPresets({ initial, channelId, data, unavailable, apply, bus
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const current = list.find(item => item.id === selected);
-  const kind = "quiz" in data ? "quiz" : "rounds" in data ? "battle" : "years" in data ? "race" : "tower";
+  const kind = "map" in data ? "map" : "quiz" in data ? "quiz" : "rounds" in data ? "battle" : "years" in data ? "race" : "tower";
   async function run(action: "load" | "save" | "update" | "delete") {
     if (busy || (action !== "save" && !current)) return;
     if (action === "delete" && !window.confirm('Delete preset “' + current!.name + '”?')) return;

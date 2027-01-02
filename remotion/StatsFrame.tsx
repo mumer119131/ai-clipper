@@ -1,3 +1,4 @@
+import { MapFrame } from "./MapFrame";
 import { QuizFrame } from "./QuizFrame";
 import { BattleFrame } from "./BattleFrame";
 import React from "react";
@@ -84,13 +85,13 @@ function GoldBurst({ age }: { age: number }) {
 
 type FrameProps = { frame: number; picture: (src: string) => React.ReactNode };
 
-export function StatsFrame({ data, frame, picture }: FrameProps & { data: StudioData }) {
+export function StatsFrame({ data, frame, picture, orbit }: FrameProps & { data: StudioData; orbit?: [number,number] }) {
   if ("cameraStyle" in data) return <TowerFrame data={data} frame={frame} picture={picture} />;
   const start = outroStart(data);
   const opacity = data.subscribeAnimation === "none" ? 1 : ease((start - frame) / rankingFadeFrames);
   return <div style={{ containerType: "inline-size", width: "100%", height: "100%", position: "relative", overflow: "hidden",
     background: "linear-gradient(#faf9f5 42%, #e4e8ec)", fontFamily: '"Clip Inter", sans-serif', color: "#142137", lineHeight: 1 }}>
-    {opacity > 0 && <div style={{ opacity }}>{"quiz" in data ? <QuizFrame data={data} frame={frame} picture={picture} /> : "rounds" in data ? <BattleFrame data={data} frame={frame} picture={picture} /> : <RaceFrame data={data} frame={frame} picture={picture} />}</div>}
+    {opacity > 0 && <div style={{ opacity }}>{"map" in data ? <MapFrame data={data} frame={frame} orbit={orbit} /> : "quiz" in data ? <QuizFrame data={data} frame={frame} picture={picture} /> : "rounds" in data ? <BattleFrame data={data} frame={frame} picture={picture} /> : <RaceFrame data={data} frame={frame} picture={picture} />}</div>}
     <Ending picture={picture} data={"branding" in data && !data.branding ? { ...data, channelName: "", channelLogo: undefined } : data} frame={frame} />
   </div>;
 }
@@ -261,7 +262,7 @@ function Ending({ data, frame, picture, climb = false, close = 0, reveal = 1 }: 
   return <>
     {branded && <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 1.3 + lift + "cqw", position: "absolute", opacity: reveal, bottom: (data.channelLogo ? 10 : 12) + 78 * lift - (climb ? 3 * close : 0) + "cqw", left: "6%", width: "88%",
       textAlign: "center", overflowWrap: "anywhere", letterSpacing: "-0.04em", lineHeight: 1.12,
-      fontWeight: 700, fontSize: 3.6 + 3.2 * lift + "cqw", textShadow: climb ? `0 .25cqw .8cqw rgb(6 18 46 / ${close})` : undefined, color: climb ? `color-mix(in srgb, white ${close * 100}%, #142137)` : "years" in data && frame < start ? racePalette(data).ink : "#142137" }}>
+      fontWeight: 700, fontSize: 3.6 + 3.2 * lift + "cqw", textShadow: climb ? `0 .25cqw .8cqw rgb(6 18 46 / ${close})` : undefined, color: climb ? `color-mix(in srgb, white ${close * 100}%, #142137)` : "map" in data && frame < start ? "#fff" : "years" in data && frame < start ? racePalette(data).ink : "#142137" }}>
       {data.channelLogo && <div style={{ width: logoSize, height: logoSize, flexShrink: 0, borderRadius: "50%", overflow: "hidden",
         boxShadow: "0 0 0 .18cqw #ffffff70", lineHeight: 0 }}>{picture(data.channelLogo)}</div>}
       {data.channelName && <span style={{ minWidth: 0 }}>{data.channelName}</span>}

@@ -12,6 +12,10 @@ import "./stats.css";
 import { backgroundGain, statsTimeline, outroStart, sampleStats, statsFps, statsFrames, statsSounds, statsSchema, raceSchema, type StudioData } from "@/lib/stats";
 import { raceStart, racePlan } from "@/lib/race-plan";
 import { BattleEditor } from "../battles/controls";
+import { MapEditor } from "../conflict-map/controls";
+import { mapPlan } from "@/lib/conflict-map";
+import mapExample from "../../../public/stats/conflict-map.json";
+import { mapSchema } from "@/lib/stats";
 import { QuizEditor } from "../higher-lower/controls";
 import { quizPlan } from "@/lib/higher-lower";
 import quizExample from "../../../public/stats/higher-lower.json";
@@ -22,6 +26,7 @@ import population from "../../../public/stats/population.json";
 import { RaceTable } from "../stats-over-time/table";
 import { StatsFrame } from "../../../remotion/StatsFrame";
 
+const sampleMap = mapSchema.parse(mapExample);
 const sampleQuiz = quizSchema.parse(quizExample);
 const sampleBattle = battleSchema.parse(battleExample);
 const sampleRace = raceSchema.parse(population);
@@ -49,10 +54,12 @@ async function portrait(source: string, files: File[], signal: AbortSignal) {
 
 function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
   const frames = statsFrames(data);
-  const still = "quiz" in data ? quizPlan(data).intro + 12 : "rounds" in data ? battlePlan(data).rounds[0].reveal + 12 : "years" in data ? raceStart(data) : data.manualScale || data.cameraStyle === "climb" ? statsTimeline(data)[1].end :
+  const still = "map" in data ? mapPlan(data).events[0].impact + 6 : "quiz" in data ? quizPlan(data).intro + 12 : "rounds" in data ? battlePlan(data).rounds[0].reveal + 12 : "years" in data ? raceStart(data) : data.manualScale || data.cameraStyle === "climb" ? statsTimeline(data)[1].end :
     data.subscribeAnimation === "none" ? frames - 1 : Math.floor((outroStart(data) + frames) / 2);
   const [frame, setFrame] = useState(still);
   const firstPlay = useRef(true);
+  const [orbit,setOrbit] = useState<[number,number]>([0,0]);
+  const drag = useRef<{x:number;y:number;start:[number,number]}|null>(null);
   const [playing, setPlaying] = useState(false);
   const facts = useMemo(() => !("cameraStyle" in data) ? [] : statsTimeline(data).filter(entry => entry.fact), [data]);
   const cues = useMemo(() => statsSounds(data), [data]);
@@ -140,8 +147,19 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
     };
   }, [playing, frames, cues, data, audio, waiting, voice, narrationInput]);
   return <div className="mx-auto w-full max-w-[min(354px,34vh)]">
-    <div className="aspect-[9/16] overflow-hidden rounded-xl bg-[#faf9f5] shadow-xl">
-      <StatsFrame data={data} frame={frame} picture={src =>
+    <div className="relative aspect-[9/16] overflow-hidden rounded-xl bg-[#faf9f5] shadow-xl">
+      {"map" in data && <div aria-hidden className="absolute inset-x-0 top-[22%] z-10 h-[42%] touch-none cursor-grab active:cursor-grabbing"
+        onPointerDown={e=>{
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setPlaying(false);
+          drag.current={x:e.clientX,y:e.clientY,start:orbit};
+        }} onPointerMove={e=>{
+          const d=drag.current;
+          if(!d)return;
+          const scale=180/e.currentTarget.clientWidth;
+          setOrbit([d.start[0]-(e.clientX-d.x)*scale,Math.max(-170,Math.min(170,d.start[1]+(e.clientY-d.y)*scale))]);
+        }} onLostPointerCapture={()=>{drag.current=null}}/>}
+      <StatsFrame data={data} frame={frame} orbit={orbit} picture={src =>
         // eslint-disable-next-line @next/next/no-img-element
         <img alt="" src={src} style={{ width: "100%", height: "100%", objectFit: "cover" }} />} />
     </div>
@@ -149,12 +167,22 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
       <Button variant="secondary" size="icon" aria-label={playing ? "Pause" : "Play"} onClick={() => {
         if (!playing && (frame === frames - 1 || firstPlay.current)) position.current = 0;
         firstPlay.current = false;
+        setOrbit([0,0]);
         setPlaying(!playing);
       }}>{playing ? <Pause /> : <Play />}</Button>
       <input className="min-w-0 flex-1 accent-primary" aria-label="Preview frame" type="range" min={0} max={frames - 1}
-        value={frame} onChange={event => { setPlaying(false); firstPlay.current = false; position.current = Number(event.target.value); setFrame(position.current); }} />
+        value={frame} onChange={event => { setPlaying(false); setOrbit([0,0]); firstPlay.current = false; position.current = Number(event.target.value); setFrame(position.current); }} />
       <span className="text-xs tabular-nums">{(frame / statsFps).toFixed(1)} / {(frames / statsFps).toFixed(1)}s</span>
     </div>
+    {"map" in data && <div className="mt-3 space-y-2 text-xs">
+      <div className="flex items-center justify-between gap-2 text-muted-foreground">Drag the globe to explore
+        <button className="text-primary" onClick={()=>setOrbit([0,0])}>Reset view</button></div>
+      <div className="flex flex-wrap gap-1.5">{mapPlan(data).events.map(e=>
+        <button key={e.index} title={e.item.name} aria-label={e.item.year+" "+e.item.name} aria-pressed={frame>=e.start&&frame<e.end}
+          className="rounded-lg border border-border px-2 py-2 tabular-nums aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          onClick={()=>{setPlaying(false); firstPlay.current=false; setOrbit([0,0]); position.current=e.impact+6; setFrame(position.current)}}>{e.item.year}</button>)}</div>
+      <p className="text-muted-foreground">Play and export use the animated camera.</p>
+    </div>}
     {waiting && <p className="mt-2 text-xs" role="status">Preparing Kokoro narration…</p>}
     {voice?.key === narrationInput && (voice.error ? <p role="alert">{voice.error}</p> :
       <details className="mt-3 text-xs"><summary className="cursor-pointer">Narration script ({voice.lines.length})</summary>
@@ -207,15 +235,15 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
 }
 
 export default function StatsEditor({ channel, kind, presets }: { kind: StudioKind; presets: Preset[]; channel: StatsChannel }) {
-  const race = kind === "race", battle = kind === "battle", quiz = kind === "quiz";
-  const example = useMemo(() => JSON.stringify(quiz ? quizExample : battle ? battleExample : race ? population : sampleStats, null, 2), [race, battle, quiz]);
+  const map = kind === "map", race = kind === "race", battle = kind === "battle", quiz = kind === "quiz";
+  const example = useMemo(() => JSON.stringify(map ? mapExample : quiz ? quizExample : battle ? battleExample : race ? population : sampleStats, null, 2), [race, battle, quiz, map]);
   const [saved, setSaved] = useState<{ videoId: string; message: string } | null>(null);
   const [audio, setAudio] = useState<File | null>(null);
   const [text, setText] = useState(example);
   const [files, setFiles] = useState<File[]>([]);
   const [data, setData] = useState<StudioData | null>(null);
   const [jsonMode, setJsonMode] = useState(false);
-  const [draft, setDraft] = useState<StudioData>(quiz ? sampleQuiz : battle ? sampleBattle : race ? sampleRace : sampleStats);
+  const [draft, setDraft] = useState<StudioData>(map ? sampleMap : quiz ? sampleQuiz : battle ? sampleBattle : race ? sampleRace : sampleStats);
   const [error, setError] = useState("");
   const [rendering, setRendering] = useState(false);
   const [download, setDownload] = useState("");
@@ -248,7 +276,7 @@ export default function StatsEditor({ channel, kind, presets }: { kind: StudioKi
     async function load() {
       let raw: unknown;
       try { raw = JSON.parse(text); } catch { setData(null); setError("Check your JSON syntax, including quotes and commas."); return; }
-      const parsed = (quiz ? quizSchema : battle ? battleSchema : race ? raceSchema : statsSchema).safeParse(raw);
+      const parsed = (map ? mapSchema : quiz ? quizSchema : battle ? battleSchema : race ? raceSchema : statsSchema).safeParse(raw);
       if (!parsed.success) {
         setData(null);
         const issue = parsed.error.issues[0];
@@ -278,7 +306,7 @@ export default function StatsEditor({ channel, kind, presets }: { kind: StudioKi
       if (!controller.signal.aborted) setLoading(false);
     }), 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [text, files, jsonMode, race, battle, quiz]);
+  }, [text, files, jsonMode, race, battle, quiz, map]);
 
   async function render(delivery?: StatsDelivery) {
     if (!data) return;
@@ -322,11 +350,11 @@ export default function StatsEditor({ channel, kind, presets }: { kind: StudioKi
 
   return <div className="stats-editor workspace-page !pt-6">
     <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-      <h1 className="workspace-title">{quiz ? "Higher or Lower" : battle ? "Head-to-head battles" : race ? "Stats over time" : "Stats shorts"}</h1>
+      <h1 className="workspace-title">{map ? "Conflict Map" : quiz ? "Higher or Lower" : battle ? "Head-to-head battles" : race ? "Stats over time" : "Stats shorts"}</h1>
       <div className="flex flex-wrap items-center gap-2">
-        {(race || battle || quiz) && <a className="mr-2 py-3 text-sm font-medium text-primary lg:hidden" href="#stats-preview">Preview ↓</a>}
+        {(race || battle || quiz || map) && <a className="mr-2 py-3 text-sm font-medium text-primary lg:hidden" href="#stats-preview">Preview ↓</a>}
         {rendering && <Button variant="outline" onClick={() => request.current?.abort()}>Cancel</Button>}
-        {download ? <a className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground" href={download} download={quiz ? "higher-lower.mp4" : battle ? "battle.mp4" : race ? "stats-over-time.mp4" : "stats-short.mp4"}><Download size={16} /> Download MP4</a> :
+        {download ? <a className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground" href={download} download={map ? "conflict-map.mp4" : quiz ? "higher-lower.mp4" : battle ? "battle.mp4" : race ? "stats-over-time.mp4" : "stats-short.mp4"}><Download size={16} /> Download MP4</a> :
           <Button onClick={() => render()} disabled={!data || loading || busy || rendering || (data.background === "custom" && !audio)}>{rendering ? <><Loader2 className="animate-spin" /> Rendering…</> : <><Film /> Render MP4 only</>}</Button>}
       </div>
     </div>
@@ -334,7 +362,7 @@ export default function StatsEditor({ channel, kind, presets }: { kind: StudioKi
       <fieldset disabled={rendering || busy} className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
           <div className="flex gap-1 rounded-lg bg-muted/60 p-1">
-            {["Table", "JSON"].map((label, i) => <button key={label} aria-pressed={jsonMode === Boolean(i)}
+            {[map ? "Timeline" : "Table", "JSON"].map((label, i) => <button key={label} aria-pressed={jsonMode === Boolean(i)}
               disabled={!i && (loading || !data)} onClick={() => setJsonMode(Boolean(i))}
               className="min-h-10 rounded-md px-4 text-sm font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary disabled:opacity-50">{label}</button>)}
           </div>
@@ -354,21 +382,22 @@ export default function StatsEditor({ channel, kind, presets }: { kind: StudioKi
             const next = { ...draft, ...style, channelLogo: style.channelLogo };
             update(next as StudioData);
           }} />
-        {!race && !battle && !quiz && deliveryPanel}
+        {!race && !battle && !quiz && !map && deliveryPanel}
         {jsonMode ? <>
-          <textarea aria-label="Ranking JSON" spellCheck={false} value={text} onChange={event => edit(event.target.value, files)}
+          <textarea aria-label={map ? "Timeline JSON" : "Ranking JSON"} spellCheck={false} value={text} onChange={event => edit(event.target.value, files)}
             className="mt-5 h-[390px] w-full rounded-xl border border-border bg-card p-4 font-mono text-[13px] leading-6 focus-visible:outline-2 focus-visible:outline-ring" />
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{quiz ? 'Keep "quiz": "higher-lower". Add 1–10 pairs to items. The first value in each pair is visible and the second is hidden. Each item needs a name and value.' : battle ? "Use two items and 1–30 rounds. Each round needs a label, left and right values, and optionally a unit and lowerWins." : race ? "Use 2–40 entries with a values array matching the years in order." : "Use 2–25 entries."} Each image can be a filename or an HTTPS link that allows browser access. Select matching files below.</p>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{map ? 'Use map set to “conflict”, an actor country, and chronological items with year, name, action and caption.' : quiz ? 'Keep "quiz": "higher-lower". Add 1–10 pairs to items. The first value in each pair is visible and the second is hidden. Each item needs a name and value.' : battle ? "Use two items and 1–30 rounds. Each round needs a label, left and right values, and optionally a unit and lowerWins." : race ? "Use 2–40 entries with a values array matching the years in order." : "Use 2–25 entries."} {!map && <>Each image can be a filename or an HTTPS link that allows browser access. Select matching files below.</>}</p>
         </> : <>
           <label className="mt-5 block text-xs text-muted-foreground">Video title
             <input className="mt-1 block text-xl font-semibold tracking-tight text-foreground" maxLength={54} value={draft.title}
               onChange={e => update({ ...draft, title: e.target.value })} />
           </label>
-          {!("rounds" in draft) && <label className="my-4 block text-xs text-muted-foreground">Unit<input className="mt-1 block text-sm text-foreground" value={draft.unit} maxLength={25} onChange={e => update({ ...draft, unit: e.target.value })} /></label>}
+          {"unit" in draft && <label className="my-4 block text-xs text-muted-foreground">Unit<input className="mt-1 block text-sm text-foreground" value={draft.unit} maxLength={25} onChange={e => update({ ...draft, unit: e.target.value })} /></label>}
           {!("years" in draft) && <label className="mb-4 block text-xs text-muted-foreground">Data source (optional, YouTube description)
             <input className="mt-1 block text-sm text-foreground" maxLength={150} value={draft.source}
               onChange={e => update({ ...draft, source: e.target.value })} />
           </label>}
+          {"map" in draft && <MapEditor data={draft} update={update} />}
           {"quiz" in draft && <QuizEditor data={draft} update={update} photos={data?.items.map(item => item.image) ?? []}
             addPhoto={(index, file) => {
               const name = Date.now() + "-" + file.name;
@@ -394,7 +423,7 @@ export default function StatsEditor({ channel, kind, presets }: { kind: StudioKi
             setError("");
             setAudio(file);
           }} />
-          {"quiz" in draft || "rounds" in draft ? null : "years" in draft ? <RaceTable data={draft} update={update} photos={data?.items.map(item => item.image) ?? []}
+          {"map" in draft || "quiz" in draft || "rounds" in draft ? null : "years" in draft ? <RaceTable data={draft} update={update} photos={data?.items.map(item => item.image) ?? []}
             addPhoto={(i, file) => {
               const name = i + "-" + file.name;
               const next = { ...draft, items: draft.items.map((row, index) => index === i ? { ...row, image: name } : row) };
@@ -431,8 +460,8 @@ export default function StatsEditor({ channel, kind, presets }: { kind: StudioKi
             onClick={() => update({ ...draft, items: [...draft.items, { name: "New entry", value: 1 }] })}><Plus size={16} /> Add entry</button>
           </>}
         </>}
-        {(battle || quiz) && <>
-          <a className={fileStyle} download={quiz ? "my-quiz.json" : "my-battle.json"} href={"data:application/json;charset=utf-8," + encodeURIComponent(text)}>Save my JSON</a>
+        {(battle || quiz || map) && <>
+          <a className={fileStyle} download={map ? "my-conflict-map.json" : quiz ? "my-quiz.json" : "my-battle.json"} href={"data:application/json;charset=utf-8," + encodeURIComponent(text)}>Save my JSON</a>
           {deliveryPanel}
         </>}
         {race && <>
@@ -452,18 +481,18 @@ export default function StatsEditor({ channel, kind, presets }: { kind: StudioKi
         {jsonMode && draft.background === "custom" && !audio && <p className="mt-3 text-sm text-muted-foreground">Choose your track in Table → Music and sound effects.</p>}
         {error && <p role="alert" className="my-3 text-sm text-destructive">{error}</p>}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-muted-foreground">
-          {jsonMode && <label className={fileStyle}><ImagePlus size={16} /> Add pictures
+          {jsonMode && !map && <label className={fileStyle}><ImagePlus size={16} /> Add pictures
             <input className="sr-only" type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={event => {
               const incoming = Array.from(event.target.files ?? []);
               edit(text, [...incoming, ...files.filter(file => !incoming.some(item => item.name === file.name))]);
             }} />
           </label>}
-          <a className={fileStyle} download={quiz ? "higher-lower.json" : battle ? "battle.json" : race ? "population.json" : "stats-example.json"} href={"data:application/json;charset=utf-8," + encodeURIComponent(example)}><Download size={15} /> Example JSON</a>
+          <a className={fileStyle} download={map ? "conflict-map.json" : quiz ? "higher-lower.json" : battle ? "battle.json" : race ? "population.json" : "stats-example.json"} href={"data:application/json;charset=utf-8," + encodeURIComponent(example)}><Download size={15} /> Example JSON</a>
         </div>
       </fieldset>
       <section id="stats-preview" aria-label="Video preview" className="scroll-mt-20 min-w-0 rounded-2xl border border-border bg-card px-4 py-5 lg:sticky lg:top-20">
         <div className="mb-4 flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground"><h2 className="text-sm font-medium text-foreground">Preview</h2>1080 × 1920 · 30 fps</div>
-        {data ? <Preview key={("quiz" in data ? "quiz" : "rounds" in data ? "battle" : "years" in data ? "race" : data.cameraStyle + data.manualScale) + statsFrames(data)} data={data} audio={audio} /> : <p className="py-20 text-center text-sm text-muted-foreground">{error ? "Check your ranking data." : "Loading ranking…"}</p>}
+        {data ? <Preview key={("map" in data ? "map" : "quiz" in data ? "quiz" : "rounds" in data ? "battle" : "years" in data ? "race" : data.cameraStyle + data.manualScale) + statsFrames(data)} data={data} audio={audio} /> : <p className="py-20 text-center text-sm text-muted-foreground">{map ? (error ? "Check your timeline." : "Loading timeline…") : error ? "Check your ranking data." : "Loading ranking…"}</p>}
       </section>
     </div>
   </div>;
