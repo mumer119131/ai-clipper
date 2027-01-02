@@ -30,6 +30,9 @@ const kicker: React.CSSProperties = {
 };
 const base: React.CSSProperties = { position: "absolute", left: "6%", width: "88%" };
 
+// Leave 240px at 1080x1920 for platform navigation and status overlays.
+const header = { ...base, top: "12.5%" };
+
 export function MapFrame({
   data,
   frame,
@@ -57,7 +60,7 @@ export function MapFrame({
   const approach = ease((frame - impact + 12) / 38) * 0.7 + ease((frame - impact) / (event.end - impact)) * 0.3;
   const pullBack = index === 0 ? 0 : 1 - ease((frame - start) / 18);
   const zoom = data.autoZoom ? 1 + (data.zoom - 1) * (intro ? 0 : Math.max(pullBack, approach)) * (1 - exit) : 1;
-  const radius = 449 * zoom;
+  const radius = 376 * zoom;
   const [ox, oy] = orbit;
   const heading = center[0] + spin + ox;
   const pitch = Math.max(-88, Math.min(88, center[1] + oy));
@@ -213,7 +216,7 @@ export function MapFrame({
         position: "absolute",
         inset: 0,
         overflow: "hidden",
-        background: "radial-gradient(ellipse at 50% 44%,#103856,#061324 54%,#040d19)",
+        background: "radial-gradient(ellipse at 50% 48%,#103856,#061324 54%,#040d19)",
         color: "#f4fbff",
       }}
     >
@@ -223,10 +226,10 @@ export function MapFrame({
         height={1150}
         style={{
           position: "absolute",
-          top: "26cqw",
+          top: "32cqw",
           width: "100%",
           height: "106.48cqw",
-          maskImage: "linear-gradient(transparent,black 16%,black 77%,transparent)",
+          maskImage: "linear-gradient(transparent,black 20%,black 72%,transparent 87%)",
         }}
       />
       {intro ? (
@@ -238,19 +241,17 @@ export function MapFrame({
             pointerEvents: "none",
           }}
         >
-          <div
-            style={{ ...base, top: "7cqw", ...kicker, color: mint, display: "flex", alignItems: "center", gap: "2cqw" }}
-          >
+          <div style={{ ...header, ...kicker, color: mint, display: "flex", alignItems: "center", gap: "2cqw" }}>
             <span style={{ width: "2cqw", height: "2cqw", background: coral, borderRadius: "50%" }} />
             Selected military actions
           </div>
           <div
             style={{
               ...base,
-              top: "13cqw",
+              top: "calc(12.5% + 5cqw)",
               fontFamily: display,
               fontWeight: 800,
-              fontSize: question.length > 65 ? "7.6cqw" : lead || question.length > 45 ? "9.4cqw" : "12cqw",
+              fontSize: question.length > 65 ? "6cqw" : lead || question.length > 45 ? "7.6cqw" : "9cqw",
               lineHeight: 1,
               textWrap: "balance",
               overflowWrap: "anywhere",
@@ -259,7 +260,7 @@ export function MapFrame({
             }}
           >
             {lead && (
-              <div style={{ color: coral, fontSize: lead.length > 22 ? "7.4cqw" : "8.6cqw", marginBottom: "1.5cqw" }}>
+              <div style={{ color: coral, fontSize: lead.length > 22 ? "6.4cqw" : "7.6cqw", marginBottom: "1.5cqw" }}>
                 {lead}
               </div>
             )}
@@ -277,46 +278,45 @@ export function MapFrame({
         </div>
       ) : (
         <>
-          <div
-            style={{
-              ...base,
-              top: "7cqw",
-              ...kicker,
-              fontSize: data.actor.length > 25 ? "2.25cqw" : "3cqw",
-              display: "flex",
-              justifyContent: "space-between",
-              color: mint,
-            }}
-          >
-            <span>{recap ? "In review" : data.actor}</span>
-            <span style={{ color: "#acc2d7" }}>
-              {recap ? span : String(index + 1).padStart(2, "0") + " / " + String(data.items.length).padStart(2, "0")}
-            </span>
-          </div>
-          <div
-            style={{
-              ...base,
-              top: "13cqw",
-              fontWeight: 700,
-              fontSize: data.title.length > 33 ? "4.1cqw" : "5.1cqw",
-              lineHeight: 1.08,
-              overflowWrap: "anywhere",
-            }}
-          >
-            {data.title}
-          </div>
-          <div
-            style={{
-              ...base,
-              top: "26cqw",
-              fontFamily: display,
-              fontWeight: 800,
-              letterSpacing: "-.4cqw",
-              fontSize: recap ? "13cqw" : "17cqw",
-              textShadow: "0 1cqw 3cqw #0009",
-            }}
-          >
-            {recap ? span : item.year}
+          <div style={header}>
+            <div
+              style={{
+                ...kicker,
+                fontSize: data.actor.length > 25 ? "2.25cqw" : "3cqw",
+                display: "flex",
+                justifyContent: "space-between",
+                color: mint,
+              }}
+            >
+              <span>{recap ? "In review" : data.actor}</span>
+              <span style={{ color: "#acc2d7" }}>
+                {recap ? span : String(index + 1).padStart(2, "0") + " / " + String(data.items.length).padStart(2, "0")}
+              </span>
+            </div>
+            <div
+              style={{
+                marginTop: "1.5cqw",
+                fontWeight: 700,
+                fontSize: data.title.length > 33 ? "4.1cqw" : "5.1cqw",
+                lineHeight: 1.08,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {data.title}
+            </div>
+            <div
+              style={{
+                marginTop: "1cqw",
+                lineHeight: 1,
+                fontFamily: display,
+                fontWeight: 800,
+                letterSpacing: "-.4cqw",
+                fontSize: recap ? "11cqw" : "14cqw",
+                textShadow: "0 1cqw 3cqw #0009",
+              }}
+            >
+              {recap ? span : item.year}
+            </div>
           </div>
           <div
             style={{

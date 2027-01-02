@@ -42,6 +42,10 @@ for (const e of plan.events) {
 assert.equal(statsFrames(sample), plan.end);
 const frame = (data, frame) =>
   renderToStaticMarkup(React.createElement(StatsFrame, { data, frame, picture: () => null }));
+// Keep the header below the platform overlay in all three scenes.
+for (const at of [0, plan.events[0].impact, plan.final]) {
+  assert.match(frame(sample, at), /top:12\.5%/);
+}
 assert.ok(frame(custom, 0).includes(custom.hook));
 assert.ok(frame({ ...custom, narration: false }, 15).includes(custom.hook));
 assert.ok(!frame(custom, mapPlan(custom).intro).includes(custom.hook));
