@@ -1,6 +1,6 @@
 import { Plus, Trash2 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
-import { countryNames, mapActions, mapPlan } from "@/lib/conflict-map";
+import { countryNames, mapActions, mapPlan, openingHook } from "@/lib/conflict-map";
 import type { ConflictMap } from "@/lib/stats";
 import { NarrationVoicePicker } from "../narration-voice-picker";
 
@@ -8,7 +8,7 @@ type Props = { data: ConflictMap; update: (next: ConflictMap) => void };
 const field = "block w-full min-w-0 rounded-lg border border-border bg-card p-2 text-sm text-foreground";
 const countries = countryNames.map((c) => <option key={c}>{c}</option>);
 const options = [
-  ["mapIntro", "Opening globe"],
+  ["mapIntro", "Opening hook"],
   ["mapSummary", "Closing overview"],
   ["showRoute", "Connection arcs"],
   ["showHistory", "Earlier locations"],
@@ -99,6 +99,31 @@ export function MapEditor({ data, update }: Props) {
           />
         </label>
       </div>
+      {data.mapIntro && (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label htmlFor="map-hook">Opening hook · {(plan.intro / 30).toFixed(1)}s</label>
+            {data.hook && (
+              <button className="text-xs text-primary" onClick={() => update({ ...data, hook: "" })}>
+                Use automatic hook
+              </button>
+            )}
+          </div>
+          <textarea
+            id="map-hook"
+            className={field}
+            rows={2}
+            maxLength={90}
+            placeholder={openingHook(data)}
+            value={data.hook}
+            onChange={(e) => update({ ...data, hook: e.target.value })}
+          />
+          <p className="text-xs text-muted-foreground">
+            Leave blank to generate from the timeline. {data.narration && "Your narrator reads this line."}{" "}
+            {data.hook.length}/90
+          </p>
+        </div>
+      )}
       <p className="text-xs leading-relaxed text-muted-foreground">
         Use modern country names. Arcs connect countries and do not trace actual flights. When changing the example,
         update the title, sources and captions to match.
@@ -108,10 +133,15 @@ export function MapEditor({ data, update }: Props) {
         <button
           className="text-xs text-primary"
           onClick={() => {
-            if (!window.confirm("Replace these events, sources and title? Save the JSON first to keep this timeline."))
+            if (
+              !window.confirm(
+                "Replace these events, sources, hook and title? Save the JSON first to keep this timeline.",
+              )
+            )
               return;
             update({
               ...data,
+              hook: "",
               title: "Military actions abroad",
               source: "",
               reference: undefined,

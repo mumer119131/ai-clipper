@@ -8,7 +8,7 @@ import {
   type GeoPermissibleObjects,
 } from "d3-geo";
 import type { ConflictMap } from "../src/lib/stats";
-import { coordinates, mapPlan } from "../src/lib/conflict-map";
+import { coordinates, mapPlan, hookParts } from "../src/lib/conflict-map";
 import borders from "./map-borders.json";
 
 // Natural Earth 1:110m, Admin 0. Orthographic projection clips the far hemisphere.
@@ -205,7 +205,8 @@ export function MapFrame({
       ? String(data.items[0].year)
       : data.items[0].year + " – " + data.items.at(-1)!.year;
   const count = new Set(data.items.map((e) => e.name)).size;
-  const headline = intro ? data.actor : recap ? count + " " + (count === 1 ? "country" : "countries") : item.name;
+  const { lead, question } = hookParts(data);
+  const headline = recap ? count + " " + (count === 1 ? "country" : "countries") : item.name;
   return (
     <div
       style={{
@@ -228,107 +229,147 @@ export function MapFrame({
           maskImage: "linear-gradient(transparent,black 16%,black 77%,transparent)",
         }}
       />
-      <div
-        style={{
-          ...base,
-          top: "7cqw",
-          ...kicker,
-          fontSize: data.actor.length > 25 ? "2.25cqw" : "3cqw",
-          display: "flex",
-          justifyContent: "space-between",
-          color: mint,
-        }}
-      >
-        <span>{intro ? "Historical timeline" : recap ? "In review" : data.actor}</span>
-        <span style={{ color: "#acc2d7" }}>
-          {intro || recap
-            ? span
-            : String(index + 1).padStart(2, "0") + " / " + String(data.items.length).padStart(2, "0")}
-        </span>
-      </div>
-      <div
-        style={{
-          ...base,
-          top: "13cqw",
-          fontWeight: 700,
-          fontSize: data.title.length > 33 ? "4.1cqw" : "5.1cqw",
-          lineHeight: 1.08,
-          overflowWrap: "anywhere",
-        }}
-      >
-        {data.title}
-      </div>
-      <div
-        style={{
-          ...base,
-          top: "26cqw",
-          fontFamily: display,
-          fontWeight: 800,
-          letterSpacing: "-.4cqw",
-          fontSize: intro || recap ? "13cqw" : "17cqw",
-          textShadow: "0 1cqw 3cqw #0009",
-        }}
-      >
-        {intro || recap ? span : item.year}
-      </div>
-      <div
-        style={{
-          ...base,
-          top: "116cqw",
-          transform: "translateY(" + (1 - ease((frame - (intro ? 0 : recap ? plan.final : start)) / 12)) * 4 + "cqw)",
-          textShadow: "0 1px 4px #061324",
-        }}
-      >
-        <div style={{ ...kicker, color: coral }}>
-          {intro ? "Military actions abroad" : recap ? "Selected events" : item.action}
-        </div>
+      {intro ? (
         <div
           style={{
-            fontFamily: display,
-            fontSize: Math.min(12, 146 / headline.length) + "cqw",
-            fontWeight: 800,
-            margin: "1cqw 0 2cqw",
+            position: "absolute",
+            inset: 0,
+            opacity: 1 - ease((frame - plan.intro + 8) / 8),
+            pointerEvents: "none",
           }}
         >
-          {headline}
+          <div
+            style={{ ...base, top: "7cqw", ...kicker, color: mint, display: "flex", alignItems: "center", gap: "2cqw" }}
+          >
+            <span style={{ width: "2cqw", height: "2cqw", background: coral, borderRadius: "50%" }} />
+            Selected military actions
+          </div>
+          <div
+            style={{
+              ...base,
+              top: "13cqw",
+              fontFamily: display,
+              fontWeight: 800,
+              fontSize: question.length > 65 ? "7.6cqw" : lead || question.length > 45 ? "9.4cqw" : "12cqw",
+              lineHeight: 1,
+              textWrap: "balance",
+              overflowWrap: "anywhere",
+              textShadow: "0 1cqw 3cqw #061324",
+              transform: "translateY(" + (1 - ease(frame / 14)) * 2 + "cqw)",
+            }}
+          >
+            {lead && (
+              <div style={{ color: coral, fontSize: lead.length > 22 ? "7.4cqw" : "8.6cqw", marginBottom: "1.5cqw" }}>
+                {lead}
+              </div>
+            )}
+            <div style={{ opacity: lead ? ease((frame - (data.narration ? 25 : 8)) / 13) : 1 }}>{question}</div>
+          </div>
+          <div style={{ ...base, top: "122cqw", textAlign: "center" }}>
+            <div style={{ ...kicker, color: mint }}>{data.actor}</div>
+            <div style={{ fontFamily: display, fontWeight: 800, fontSize: "13cqw", lineHeight: 1.25 }}>{span}</div>
+            {data.showTimeline && (
+              <div style={{ margin: "1cqw auto", width: "54%", height: ".7cqw", background: "#29415a" }}>
+                <div style={{ background: coral, height: "100%", width: (100 * frame) / plan.intro + "%" }} />
+              </div>
+            )}
+          </div>
         </div>
-        <div
-          style={{
-            fontSize: item.caption.length > 95 ? "3.55cqw" : "3.95cqw",
-            lineHeight: 1.23,
-            color: "#ddeafa",
-            fontWeight: 500,
-            overflowWrap: "anywhere",
-          }}
-        >
-          {intro
-            ? "Follow " +
-              data.items.length +
-              " selected " +
-              (data.items.length === 1 ? "event" : "events") +
-              " on a map with modern borders."
-            : recap
-              ? "A selection of " + data.items.length + " events. Markers indicate countries, not exact locations."
-              : data.showCaption
-                ? item.caption
-                : ""}
-        </div>
-      </div>
-      {data.showTimeline && (
-        <div style={{ ...base, top: "150cqw", display: "flex", gap: ".9cqw" }}>
-          {plan.events.map((e) => (
-            <div key={e.index} style={{ flex: 1, height: ".78cqw", background: "#29415a", borderRadius: 6 }}>
-              <div
-                style={{
-                  height: "100%",
-                  width: 100 * clamp((frame - e.start) / e.duration) + "%",
-                  borderRadius: 6,
-                  background: e.index === index ? coral : mint,
-                }}
-              />
+      ) : (
+        <>
+          <div
+            style={{
+              ...base,
+              top: "7cqw",
+              ...kicker,
+              fontSize: data.actor.length > 25 ? "2.25cqw" : "3cqw",
+              display: "flex",
+              justifyContent: "space-between",
+              color: mint,
+            }}
+          >
+            <span>{recap ? "In review" : data.actor}</span>
+            <span style={{ color: "#acc2d7" }}>
+              {recap ? span : String(index + 1).padStart(2, "0") + " / " + String(data.items.length).padStart(2, "0")}
+            </span>
+          </div>
+          <div
+            style={{
+              ...base,
+              top: "13cqw",
+              fontWeight: 700,
+              fontSize: data.title.length > 33 ? "4.1cqw" : "5.1cqw",
+              lineHeight: 1.08,
+              overflowWrap: "anywhere",
+            }}
+          >
+            {data.title}
+          </div>
+          <div
+            style={{
+              ...base,
+              top: "26cqw",
+              fontFamily: display,
+              fontWeight: 800,
+              letterSpacing: "-.4cqw",
+              fontSize: recap ? "13cqw" : "17cqw",
+              textShadow: "0 1cqw 3cqw #0009",
+            }}
+          >
+            {recap ? span : item.year}
+          </div>
+          <div
+            style={{
+              ...base,
+              top: "116cqw",
+              transform: "translateY(" + (1 - ease((frame - (recap ? plan.final : start)) / 12)) * 4 + "cqw)",
+              textShadow: "0 1px 4px #061324",
+            }}
+          >
+            <div style={{ ...kicker, color: coral }}>{recap ? "Selected events" : item.action}</div>
+            <div
+              style={{
+                fontFamily: display,
+                fontSize: Math.min(12, 146 / headline.length) + "cqw",
+                fontWeight: 800,
+                margin: "1cqw 0 2cqw",
+              }}
+            >
+              {headline}
             </div>
-          ))}
-        </div>
+            <div
+              style={{
+                fontSize: item.caption.length > 95 ? "3.55cqw" : "3.95cqw",
+                lineHeight: 1.23,
+                color: "#ddeafa",
+                fontWeight: 500,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {recap
+                ? "A selection of " + data.items.length + " events. Markers indicate countries, not exact locations."
+                : data.showCaption
+                  ? item.caption
+                  : ""}
+            </div>
+          </div>
+          {data.showTimeline && (
+            <div style={{ ...base, top: "150cqw", display: "flex", gap: ".9cqw" }}>
+              {plan.events.map((e) => (
+                <div key={e.index} style={{ flex: 1, height: ".78cqw", background: "#29415a", borderRadius: 6 }}>
+                  <div
+                    style={{
+                      height: "100%",
+                      width: 100 * clamp((frame - e.start) / e.duration) + "%",
+                      borderRadius: 6,
+                      background: e.index === index ? coral : mint,
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
       <div style={{ ...base, top: "153cqw", fontSize: "2.7cqw", color: "#afc6d9", lineHeight: 1.15 }}>
         {data.showSource && data.source && <div>{data.source.slice(0, 50)}</div>}

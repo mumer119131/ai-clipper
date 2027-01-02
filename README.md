@@ -38,6 +38,8 @@ Each event needs a year, a modern country name, an action and a caption. Optiona
 references appear in generated YouTube descriptions. Check dates, captions and source
 links before publishing. The editor does not research events automatically.
 
+An empty **Opening hook** generates a question from the timeline. Enter a custom line (JSON `hook`, up to 90 characters) to change both the on-screen text and narration. Disable **Opening hook** to start with the first event.
+
 Drag the globe to inspect it and select a year to preview a marker. Playback and MP4
 exports use the recorded camera path. Kokoro reads the opening, dates, locations,
 captions and recap. Narrated events can run longer than the selected minimum.

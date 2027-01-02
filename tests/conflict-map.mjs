@@ -26,6 +26,12 @@ assert.equal(plan.events.length, 6);
 const lines = mapCommentary(sample);
 assert.equal(lines.length, 8);
 assert.match(lines[0].text, /United States/);
+assert.match(lines[0].text, /6 countries. 31 years/);
+const custom = { ...sample, hook: "What connects these places?" };
+assert.equal(mapCommentary(custom)[0].text, custom.hook);
+assert.equal(mapCommentary(custom)[0].until, mapPlan(custom).events[0].start);
+assert.equal(mapCommentary({ ...custom, mapIntro: false })[0].text, plan.events[0].text);
+assert.ok(mapPlan({ ...custom, hook: "a".repeat(90) }).intro > mapPlan(custom).intro);
 for (const e of plan.events) {
   assert.ok(e.start < e.impact && e.impact < e.end);
   assert.equal(e.start, plan.events[e.index - 1]?.end ?? plan.intro);
@@ -36,6 +42,9 @@ for (const e of plan.events) {
 assert.equal(statsFrames(sample), plan.end);
 const frame = (data, frame) =>
   renderToStaticMarkup(React.createElement(StatsFrame, { data, frame, picture: () => null }));
+assert.ok(frame(custom, 0).includes(custom.hook));
+assert.ok(frame({ ...custom, narration: false }, 15).includes(custom.hook));
+assert.ok(!frame(custom, mapPlan(custom).intro).includes(custom.hook));
 assert.match(frame(sample, plan.events[0].impact), /Libya/);
 assert.match(frame(sample, plan.final), /6 countries/);
 const muted = {
@@ -52,12 +61,13 @@ assert.equal(statsFrames(muted), 6 * 6 * 30);
 assert.deepEqual(statsSounds(muted), []);
 assert.deepEqual(mapCommentary(muted), []);
 const style = statsPresetSchema("map").parse(sample);
-for (const k of ["items", "source", "actor", "reference", "title", "map"]) assert.ok(!(k in style));
+for (const k of ["items", "source", "actor", "reference", "title", "hook", "map"]) assert.ok(!(k in style));
 assert.ok(style.showBomb);
 const seo = statsSeoSchema.parse(statsSeo(sample));
 assert.ok(seo.description.includes(sample.reference));
 assert.ok(seo.description.includes(sample.items.at(-1).citation));
 for (const bad of [
+  { hook: "x".repeat(91) },
   { items: [] },
   { actor: "Libya" },
   { actor: "Unknown" },

@@ -54,7 +54,8 @@ async function portrait(source: string, files: File[], signal: AbortSignal) {
 
 function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
   const frames = statsFrames(data);
-  const still = "map" in data ? mapPlan(data).events[0].impact + 6 : "quiz" in data ? quizPlan(data).intro + 12 : "rounds" in data ? battlePlan(data).rounds[0].reveal + 12 : "years" in data ? raceStart(data) : data.manualScale || data.cameraStyle === "climb" ? statsTimeline(data)[1].end :
+  const mapPreview = "map" in data ? mapPlan(data) : null;
+  const still = "map" in data ? (mapPreview?.intro ? Math.floor(mapPreview.intro / 2) : mapPlan(data).events[0].impact + 6) : "quiz" in data ? quizPlan(data).intro + 12 : "rounds" in data ? battlePlan(data).rounds[0].reveal + 12 : "years" in data ? raceStart(data) : data.manualScale || data.cameraStyle === "climb" ? statsTimeline(data)[1].end :
     data.subscribeAnimation === "none" ? frames - 1 : Math.floor((outroStart(data) + frames) / 2);
   const [frame, setFrame] = useState(still);
   const firstPlay = useRef(true);
@@ -177,7 +178,11 @@ function Preview({ data, audio }: { data: StudioData; audio: File | null }) {
     {"map" in data && <div className="mt-3 space-y-2 text-xs">
       <div className="flex items-center justify-between gap-2 text-muted-foreground">Drag the globe to explore
         <button className="text-primary" onClick={()=>setOrbit([0,0])}>Reset view</button></div>
-      <div className="flex flex-wrap gap-1.5">{mapPlan(data).events.map(e=>
+      <div className="flex flex-wrap gap-1.5">
+        {data.mapIntro && <button aria-pressed={frame < (mapPreview?.intro ?? 0)}
+          className="rounded-lg border border-border px-2 py-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          onClick={()=>{setPlaying(false); firstPlay.current=true; setOrbit([0,0]); position.current=0; setFrame(0)}}>Intro</button>}
+        {mapPreview?.events.map(e=>
         <button key={e.index} title={e.item.name} aria-label={e.item.year+" "+e.item.name} aria-pressed={frame>=e.start&&frame<e.end}
           className="rounded-lg border border-border px-2 py-2 tabular-nums aria-pressed:bg-primary aria-pressed:text-primary-foreground"
           onClick={()=>{setPlaying(false); firstPlay.current=false; setOrbit([0,0]); position.current=e.impact+6; setFrame(position.current)}}>{e.item.year}</button>)}</div>
@@ -386,7 +391,7 @@ export default function StatsEditor({ channel, kind, presets }: { kind: StudioKi
         {jsonMode ? <>
           <textarea aria-label={map ? "Timeline JSON" : "Ranking JSON"} spellCheck={false} value={text} onChange={event => edit(event.target.value, files)}
             className="mt-5 h-[390px] w-full rounded-xl border border-border bg-card p-4 font-mono text-[13px] leading-6 focus-visible:outline-2 focus-visible:outline-ring" />
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{map ? 'Use map set to “conflict”, an actor country, and chronological items with year, name, action and caption.' : quiz ? 'Keep "quiz": "higher-lower". Add 1–10 pairs to items. The first value in each pair is visible and the second is hidden. Each item needs a name and value.' : battle ? "Use two items and 1–30 rounds. Each round needs a label, left and right values, and optionally a unit and lowerWins." : race ? "Use 2–40 entries with a values array matching the years in order." : "Use 2–25 entries."} {!map && <>Each image can be a filename or an HTTPS link that allows browser access. Select matching files below.</>}</p>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{map ? 'Use map set to “conflict”, an actor country, an optional hook (90 characters max), and chronological items with year, name, action and caption.' : quiz ? 'Keep "quiz": "higher-lower". Add 1–10 pairs to items. The first value in each pair is visible and the second is hidden. Each item needs a name and value.' : battle ? "Use two items and 1–30 rounds. Each round needs a label, left and right values, and optionally a unit and lowerWins." : race ? "Use 2–40 entries with a values array matching the years in order." : "Use 2–25 entries."} {!map && <>Each image can be a filename or an HTTPS link that allows browser access. Select matching files below.</>}</p>
         </> : <>
           <label className="mt-5 block text-xs text-muted-foreground">Video title
             <input className="mt-1 block text-xl font-semibold tracking-tight text-foreground" maxLength={54} value={draft.title}

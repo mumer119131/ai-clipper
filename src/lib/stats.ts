@@ -148,7 +148,7 @@ const mapBase = quizBase.pick({
   subscribeDuration:true,background:true,backgroundVolume:true,soundEffects:true,podiumSounds:true,
   effectsVolume:true,autoSeo:true,narrationVoice:true,
 }).extend({
-  map:z.literal("conflict"),actor:country,reference:citation,
+  map:z.literal("conflict"),actor:country,hook:z.string().trim().max(90).default(""),reference:citation,
   items:z.array(z.object({
     year:z.number().int().min(1).max(9999),name:country,action:z.enum(mapActions),
     caption:z.string().trim().min(1).max(115),citation,image:z.undefined().optional(),
@@ -166,7 +166,7 @@ export const mapSchema=mapBase.superRefine((data,ctx)=>{
     if(i && data.items[i-1].year>event.year)ctx.addIssue({code:"custom",path:["items",i],message:"Keep events in chronological order."});
   });
 });
-const mapPreset=mapBase.omit({title:true,actor:true,source:true,reference:true,map:true,items:true});
+const mapPreset=mapBase.omit({hook:true,title:true,actor:true,source:true,reference:true,map:true,items:true});
 
 // A preset only owns presentation. The open dataset and publishing choices stay local.
 const content = { title: true, unit: true, source: true, items: true } as const;

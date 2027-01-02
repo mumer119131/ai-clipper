@@ -12,8 +12,28 @@ export const mapActions = [
   "Military operation",
 ] as const;
 
+export function hookParts(data: ConflictMap) {
+  if (data.hook?.trim()) return { lead: "", question: data.hook.trim() };
+  const count = new Set(data.items.map((item) => item.name)).size;
+  const years = data.items.at(-1)!.year - data.items[0].year;
+  const actor =
+    (["United States", "United Kingdom", "Netherlands", "Philippines"].includes(data.actor) ? "the " : "") + data.actor;
+  const lead = count > 1 ? count + " countries. " : "";
+  const span = years > 1 ? years + " years. " : "";
+  return { lead: (lead + span).trim(), question: "Where did " + actor + " use military force?" };
+}
+
+export function openingHook(data: ConflictMap) {
+  const { lead, question } = hookParts(data);
+  return [lead, question].filter(Boolean).join(" ");
+}
+
 export function mapPlan(data: ConflictMap) {
-  const intro = data.mapIntro ? (data.narration ? Math.max(150, Math.ceil((data.actor.length + 50) * 2.6)) : 81) : 0;
+  const hook = openingHook(data);
+  const seconds = data.narration
+    ? Math.max(4, hook.length / 14 + 0.7, hook.split(/\s+/).length * 0.39 + 0.6)
+    : Math.max(3, hook.length / 18);
+  const intro = data.mapIntro ? Math.ceil(seconds * 30) : 0;
   let cursor = intro;
   const events = data.items.map((item, index) => {
     const start = cursor;
@@ -42,13 +62,7 @@ export function mapCommentary(data: ConflictMap) {
   if (plan.intro)
     lines.unshift({
       frame: 1,
-      text:
-        "Where did " +
-        (["United States", "United Kingdom", "Netherlands", "Philippines"].includes(data.actor) ? "the " : "") +
-        data.actor +
-        " use military force? Let’s start in " +
-        data.items[0].year +
-        ".",
+      text: openingHook(data),
       until: plan.intro,
     });
   if (data.mapSummary)
